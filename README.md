@@ -6,20 +6,21 @@
 
 Archived on Zenodo. The concept DOI [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457)
 always resolves to the latest archived release, so cite that one; per-version DOIs are listed under
-[Releases](https://github.com/Oneone12345/polyfold/releases) (v0.8.0, the version this file describes,
-is [10.5281/zenodo.24865519](https://doi.org/10.5281/zenodo.24865519); v0.7.0 is
+[Releases](https://github.com/Oneone12345/polyfold/releases) (the version this file describes is v0.9.0,
+and its per-version DOI is listed there; v0.8.0 is
+[10.5281/zenodo.24865519](https://doi.org/10.5281/zenodo.24865519); v0.7.0 is
 [10.5281/zenodo.24864119](https://doi.org/10.5281/zenodo.24864119)). The 2026-12-05 audit corrections
-are in v0.6.0 onward, the two-protocol results in v0.8.0, and both are documented in
-[docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
+are in v0.6.0 onward, the two-protocol results in v0.8.0, the split-draw replication in v0.9.0, and all
+of it is documented in [docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
 
 What this repository contains: a reproducible glass-transition-temperature baseline, six attempted
 negative results (graded individually, not pooled into a count), and an evaluation protocol strict
 enough to contradict its own headline numbers.
 
 **Current headline, stated with its error bar:** 33.1 K test MAE on the archived deterministic split and
-23.2-24.9 K on a random scaffold split, with a seed sd of about 1 K and a split-protocol swing of about
-10 K. XGBoost is 2.4 K worse on the deterministic split (interval covers the gap) and 0.3-2.0 K better on
-the random split, so no architecture advantage is claimed in either direction.
+23.2-30.1 K across three random scaffold draws, with a seed sd of about 1 K. The split protocol moves the
+number by about 10 K and so does the draw itself; the GNN-versus-XGBoost difference is at most 2.6 K and
+changes sign between draws, so no architecture advantage is claimed in either direction.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
 > (message passing [5], conditioning vectors, Gaussian NLL, conformal prediction [7]). The contribution
@@ -110,18 +111,24 @@ Murcko groups shuffled with a fixed seed, the split held constant and only the i
 | Split | Test rows / scaffolds | PolyFold GNN | XGBoost | Random forest |
 |---|---|---|---|---|
 | legacy (deterministic, archived) | 736 / 736, all singletons | 33.10 K (val-selected) | 35.50 K | 37.44 K |
-| random scaffold, seed 0 | 705 / 429 | **23.20 K** | **22.88 K** | 25.77 K |
-| random scaffold, seed 1 | same split | 24.89 K | - | - |
+| random scaffold, split seed 0 | 705 / 429 | **23.20 K** | **22.88 K** | 25.77 K |
+| random scaffold, split seed 1 | 736 / 367 | 25.26 K | 26.04 K | 30.92 K |
+| random scaffold, split seed 2 | 731 / 386 | 30.07 K | 31.08 K | 33.29 K |
 
-Two consequences, and both weaken the case for this model rather than strengthening it:
+Three consequences, and all three weaken the case for this model rather than strengthening it:
 
 1. **The split protocol is the largest lever in the project**: about 10 K, roughly ten times the seed sd.
    A Tg error without its split protocol is uninterpretable, which is the thesis of this repository.
-2. **The GNN-versus-XGBoost gap flips sign across the two protocols.** The GNN is 2.4 K better on the
-   legacy split (interval covers the tree) and 0.3 / 2.0 K worse on the random split at seeds 0 / 1. The
-   -7% quoted in earlier versions was a test-selected GNN run compared against a test set made entirely
-   of singleton scaffolds, which penalises the tree more than the GNN. That comparison is withdrawn as of
-   v0.7.0 and replaced by this table; no architecture advantage is claimed in either direction.
+2. **So is the draw within a protocol.** Holding the architecture, features and budget fixed and changing
+   only the Murcko-group shuffle moves the same model from 23.20 K to 30.07 K, a 9.9 K spread
+   (`scripts/split_draws.py` -> `reports/split_draws.json`). One random split is one sample, not the
+   distribution of splits, which is why the number is quoted as a range.
+3. **The GNN-versus-XGBoost gap is smaller than both and changes sign.** It is -2.58 K on the legacy
+   ordering (bootstrap interval covers the tree), +0.33 K on split seed 0, -0.78 K on seed 1 and -1.01 K
+   on seed 2: within +/-2.6 K and not monotone in anything this project controls. The -7% quoted in
+   earlier versions was a test-selected GNN run compared against a test set made entirely of singleton
+   scaffolds, which penalises the tree more than the GNN; that comparison is withdrawn as of v0.7.0 and
+   replaced by this table. **No architecture ranking is claimed in either direction.**
 
 One side observation is worth the space: **calibration inverts**. On the harder legacy test set 95%
 coverage is 87.6% (under-covered); on the easier random test set it is 99.6% (over-covered), because q95
@@ -147,15 +154,15 @@ the train and test Tg medians, which any model beats.
 | Han et al. 2026 [1] | random cross-validation | same | 23.9 K |
 | PolyFold v0.5 (this repo) | scaffold, deterministic `legacy` grouping | port-closed GNN, 157k parameters | 33.10 K (95% CI 30.65-35.67) |
 | PolyFold v0.4 (this repo) | same | same | 32.72 K, test-selected |
-| PolyFold, random scaffold split (this repo) | scaffold groups shuffled, seed 0 | same | 23.20 / 24.89 K, two seeds |
+| PolyFold, random scaffold split (this repo) | scaffold groups shuffled, three draws | same | 23.20 / 25.26 / 30.07 K |
 
 Han et al. are **4.6 K better** than the protocol-compliant legacy-split configuration on the same 7,367
-records, on a scaffold holdout that is not the same grouping. On the random scaffold ordering this
-repository lands at 23.20 / 24.89 K, next to their 23.9 K random-CV number - which is the expected
-outcome if protocol, not architecture, sets the scale. **This repository does not claim the best Tg
-model, and none of these pairings is a like-for-like benchmark**: different scaffold grouping, features
-and model families. They are printed here so that no reader has to discover them elsewhere and conclude
-they were hidden.
+records, on a scaffold holdout that is not the same grouping. On random scaffold orderings this
+repository lands at 23.20-30.07 K depending on the draw, bracketing their 23.9 K random-CV number - which
+is the expected outcome if protocol and draw, not architecture, set the scale. **This repository does not
+claim the best Tg model, and none of these pairings is a like-for-like benchmark**: different scaffold
+grouping, features and model families. They are printed here so that no reader has to discover them
+elsewhere and conclude they were hidden.
 
 ---
 
@@ -230,16 +237,19 @@ field, not that the field lacks the data - PolyInfo's full database requires a s
 Consequence: Fox-Flory cannot be validated on public data [4]. This explains why everyone reports plateau
 Tg values, and why oligomer behaviour is a blank spot.
 
-### 6. The GNN's advantage does not survive a change of split
+### 6. The GNN's advantage does not survive a change of split draw
 
-The GNN is 2.4 K better than XGBoost on the legacy split (33.10 vs 35.50, bootstrap interval
-[30.65, 35.67] covers the tree) and 0.3-2.0 K worse on the random split (23.20 / 24.89 vs 22.88). Five
-GNN seeds across two protocols, and the sign of the effect follows the protocol. That is the honest
-summary: on this table the architecture choice is worth less than the split choice, and no "GNN beats
-trees" claim is made in either direction.
+The GNN is 2.58 K better than XGBoost on the legacy ordering (33.10 vs 35.50, bootstrap interval
+[30.65, 35.67] covers the tree) and 0.33 / 0.78 / 1.01 K worse-or-better in no consistent direction on
+the three random orderings (Table above). Across the four draws the same unchanged architecture moves by
+9.90 K while the GNN-XGBoost difference stays inside 2.58 K and changes sign twice: on this table the
+draw and the protocol set the number, and the architecture choice is worth less than either.
 
-*Strength of evidence*: direct measurement on both splits with the same features. The caveat is that one
-tree build was measured per protocol, and histogram binning moves XGBoost by about 0.2 K between builds.
+*Strength of evidence*: four draws, same features, same budget, one command to reproduce each
+(`scripts/split_draws.py` reads the archived reports). The caveats are that one tree build was measured
+per draw, that histogram binning moves XGBoost by about 0.2 K between builds, and that the two extra
+random draws are archived as JSON rather than as weights - they are reproducible in about four minutes
+each with the documented command, but `scripts/verify_artifacts.py` does not re-derive them.
 
 ---
 
@@ -354,6 +364,7 @@ scripts/
   reproduce.py         one-command reproduction with SHA-256 verification (writes *_reproduced artifacts)
   seq_variance.py      variance decomposition of the copolymer DFT table
   seed_variance.py     aggregates the per-seed reports into mean +/- sd
+  split_draws.py       aggregates the four split draws into reports/split_draws.json
   bootstrap_ci.py      bootstrap CI for test MAE (source of the interval quoted above)
   verify_artifacts.py  re-derives every archived metric from its checkpoint and fails on any drift
 
@@ -403,9 +414,9 @@ If you use this data, cite the original works:
 2. **The numbers are not comparable to the literature.** 33.10 K and 32.72 K are scaffold extrapolation on
    a deterministic split, while most published Tg errors are random-split cross-validation numbers; on this
    exact table Han et al. report 23.9 K under random CV and 28.5 K on their scaffold hold-out [1]. This
-   repository's own random-split runs give 23.20 / 24.89 K, so the protocol alone moves the number by
-   about 10 K. The directly comparable number, 28.5 K for a tree model on their holdout, is better than
-   33.10 K.
+   repository's own random-split runs give 23.20-30.07 K over three draws, so the protocol and the draw
+   together move the number by about 10 K. The directly comparable number, 28.5 K for a tree model on
+   their holdout, is better than 33.10 K.
 3. **The archived headline numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic
    polymers and all 703 rows of the benzene scaffold into training, so the test set contains no
    acyclic-backbone polymer, its 736 rows are 736 singleton scaffolds, and train/test Tg medians differ by
