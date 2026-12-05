@@ -1,9 +1,25 @@
-"""真实数据层：PolyBench26 / PolyMetriX 实验 Tg 的加载、清洗与骨架划分。
+"""Real-data layer: loading, cleaning and scaffold splitting of experimental Tg.
 
-设计要点：
-1. 清洗每一步都计数并报告，不静默丢数据。
-2. 用 Bemis–Murcko 骨架做分组划分，避免同系物同时落进训练和测试。
-3. 统计「同结构重复测量的标准差」——这是模型误差的物理下限。
+Design notes
+------------
+1. Every cleaning step is counted and reported; nothing is dropped silently.
+2. Splits are grouped by Bemis-Murcko scaffold so that homologues never straddle
+   the train/test boundary.
+3. The spread of repeated measurements of the same structure is reported: it is
+   the physical floor of any model's error.
+
+Split order
+-----------
+``order="legacy"`` reproduces the numbers shipped in ``reports/``. It sorts
+scaffold groups by descending size; ties keep first-appearance order, so the
+split is fully deterministic and **not random**. In this ordering the two
+largest groups (``acyclic`` and ``c1ccccc1``) land entirely in train, and val /
+test become two adjacent slices of the same ordering. That is a known
+methodological defect (see DESIGN.md section 14 and the audit note in
+``reports/README.md``).
+
+``order="random"`` shuffles the groups with ``seed`` before slicing. Use it for
+any new experiment; expect the reported numbers to move.
 """
 
 from __future__ import annotations
@@ -25,6 +41,11 @@ from .data import Sample
 RDLogger.DisableLog("rdApp.*")
 
 TG_MIN_K, TG_MAX_K = 100.0, 900.0
+
+# Single source of truth for which split the CLI entry points use by default.
+# "legacy" keeps the archived artifacts reproducible; "random" is the correct
+# protocol for new work.
+DEFAULT_SPLIT_ORDER = "legacy"
 
 
 @dataclass
@@ -99,7 +120,7 @@ def clean(rows: Sequence[Tuple[str, float]]) -> Tuple[List[Tuple[str, float]], C
 
 
 def murcko_key(smiles: str) -> str:
-    """Bemis–Murcko 骨架作为分组键；无环结构归入同一个 acyclic 组。"""
+    """Bemis-Murcko scaffold as the grouping key; acyclic structures share one group."""
     try:
         from rdkit.Chem.Scaffolds import MurckoScaffold
 
@@ -109,7 +130,7 @@ def murcko_key(smiles: str) -> str:
         scaf = MurckoScaffold.MurckoScaffoldSmiles(mol=mol, includeChirality=False)
         return scaf if scaf else "acyclic"
     except Exception:
-        # 兜底：元素组成 + 环数
+        # fallback: elemental composition + ring count
         mol = Chem.MolFromSmiles(smiles)
         if mol is None:
             return "unparsable"
@@ -118,14 +139,33 @@ def murcko_key(smiles: str) -> str:
 
 
 def scaffold_split(
-    data: Sequence[Tuple[str, float]], fracs: Tuple[float, float, float] = (0.8, 0.1, 0.1), seed: int = 0
+    data: Sequence[Tuple[str, float]],
+    fracs: Tuple[float, float, float] = (0.8, 0.1, 0.1),
+    seed: int = 0,
+    order: str = DEFAULT_SPLIT_ORDER,
 ) -> Tuple[List, List, List, Dict]:
+    """Group split by Bemis-Murcko scaffold.
+
+    ``order`` is ``"legacy"`` (deterministic, reproduces archived numbers) or
+    ``"random"`` (group-shuffled with ``seed``; the recommended protocol).
+    """
     groups: Dict[str, List[Tuple[str, float]]] = {}
+    key_of: Dict[str, str] = {}
     for smi, tg in data:
-        groups.setdefault(murcko_key(smi), []).append((smi, tg))
-    keys = sorted(groups, key=lambda k: len(groups[k]), reverse=True)
+        if smi not in key_of:  # cache: one RDKit call per unique SMILES
+            key_of[smi] = murcko_key(smi)
+        groups.setdefault(key_of[smi], []).append((smi, tg))
+
+    if order == "random":
+        keys = list(groups)
+        np.random.default_rng(seed).shuffle(keys)
+    elif order == "legacy":
+        # Stable sort: equal-sized groups keep first-appearance order.
+        keys = sorted(groups, key=lambda k: -len(groups[k]))
+    else:
+        raise ValueError(f"unknown split order: {order!r} (expected 'legacy' or 'random')")
+
     n_total = len(data)
-    targets = [fracs[0] * n_total, fracs[1] * n_total]
     train, val, test = [], [], []
     for k in keys:
         g = groups[k]
@@ -135,12 +175,17 @@ def scaffold_split(
             val.extend(g)
         else:
             test.extend(g)
+
+    train_scaf = {key_of[s] for s, _ in train}
+    test_scaf = {key_of[s] for s, _ in test}
     info = {
+        "order": order,
+        "seed": seed if order == "random" else None,
         "scaffolds": len(groups),
         "largest_group": max(len(v) for v in groups.values()),
-        "train_scaffolds": len({murcko_key(s) for s, _ in train}),
-        "test_scaffolds": len({murcko_key(s) for s, _ in test}),
-        "test_seen_in_train": len({murcko_key(s) for s, _ in test} & {murcko_key(s) for s, _ in train}),
+        "train_scaffolds": len(train_scaf),
+        "test_scaffolds": len(test_scaf),
+        "test_seen_in_train": len(test_scaf & train_scaf),
     }
     return train, val, test, info
 
@@ -156,10 +201,16 @@ def to_samples(data: Sequence[Tuple[str, float]], periodic: bool = True) -> List
     return out
 
 
-def build_real_dataset(path: str, out_dir: str = "reports", periodic: bool = True) -> Dict:
+def build_real_dataset(
+    path: str,
+    out_dir: str = "reports",
+    periodic: bool = True,
+    order: str = DEFAULT_SPLIT_ORDER,
+    seed: int = 0,
+) -> Dict:
     rows = load_tg(path)
     data, stats = clean(rows)
-    train, val, test, split_info = scaffold_split(data)
+    train, val, test, split_info = scaffold_split(data, seed=seed, order=order)
     report = {
         "source": os.path.basename(path),
         "clean": stats.as_dict(),
@@ -169,12 +220,20 @@ def build_real_dataset(path: str, out_dir: str = "reports", periodic: bool = Tru
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "real_dataset_report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
-    return {"train": to_samples(train, periodic), "val": to_samples(val, periodic), "test": to_samples(test, periodic), "report": report}
+    return {
+        "train": to_samples(train, periodic),
+        "val": to_samples(val, periodic),
+        "test": to_samples(test, periodic),
+        "report": report,
+    }
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
 
-    path = sys.argv[1] if len(sys.argv) > 1 else "data/raw/polybench_Tg.csv"
-    ds = build_real_dataset(path)
+    ap = argparse.ArgumentParser(description="Inspect the real Tg dataset and its split.")
+    ap.add_argument("--data", type=str, default="data/raw/polybench_Tg.csv")
+    ap.add_argument("--split", type=str, default=DEFAULT_SPLIT_ORDER, choices=["legacy", "random"])
+    args = ap.parse_args()
+    ds = build_real_dataset(args.data, order=args.split)
     print(json.dumps(ds["report"], ensure_ascii=False, indent=2))
