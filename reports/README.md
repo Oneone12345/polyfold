@@ -9,8 +9,9 @@ committed so that claims can be checked without re-running training.
 | `real_metrics.json` | `polyfold/train_real.py` | v0.3 baseline: test MAE/RMSE/R-squared, per-region error, coverage |
 | `real_metrics_pretrained.json` | same, `--init` | v0.3 + pretrained initialisation |
 | `real_metrics_physics.json` | same, `--physics 0.3` | v0.3 + Fox-Flory prior, including the five-polymer refit |
-| `real_metrics_v04.json` | same, both flags | **v0.4, the headline model (32.72 K)** |
-| `real_metrics_v05.json` | same, 100k pretraining | v0.5: larger corpus, worse intervals |
+| `real_metrics_v04.json` | same, both flags | v0.4: best of three on test (32.72 K), optimistic |
+| `real_metrics_v05.json` | same, 100k pretraining | **v0.5, the validation-selected result (33.10 K)** |
+| `seed_variance.json` | `scripts/seed_variance.py` | mean and sd over seeds for the corpus-scaling claim |
 | `baseline_classic.json` | `polyfold/baseline.py` | median / Ridge / random forest / XGBoost, and the GNN number read from `real_metrics_v04.json` |
 | `calibration_binned.json` | `polyfold/eval_calibration.py` | global vs value-binned vs similarity-binned conformal, coverage and width |
 | `ood_analysis.json` | `polyfold/ood.py` | error by Tanimoto similarity bin |
@@ -31,8 +32,9 @@ Needed for `scripts/verify_artifacts.py`, and easy to get wrong: `checkpoints/mo
 | `model_real.pt` | `real_metrics.json` (v0.3, 34.80 K) | `calibration_real.json` |
 | `model_real_pt.pt` | `real_metrics_pretrained.json` (32.82 K) | `calibration_real_pt.json` |
 | `model_real_phys.pt` | `real_metrics_physics.json` (34.14 K) | `calibration_real_phys.json` |
-| `model_v04.pt` | `real_metrics_v04.json` (32.72 K, headline) | `calibration_v04.json` |
-| `model_v05.pt` | `real_metrics_v05.json` (33.10 K) | `calibration_v05.json` |
+| `model_v04.pt` | `real_metrics_v04.json` (32.72 K, test-selected) | `calibration_v04.json` |
+| `model_v05.pt` | `real_metrics_v05.json` (33.10 K, headline) | `calibration_v05.json` |
+| `seed{1,2}_{15k,100k}.pt` | `seed{1,2}_{15k,100k}.json` | same recipe, different weight-init seed |
 
 `*_log.txt` files are raw console captures and are git-ignored, not committed.
 

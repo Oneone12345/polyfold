@@ -1,0 +1,121 @@
+{
+  "note": "seed 0 is the archived run; sd is over all available seeds",
+  "corpora": {
+    "15k": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "test_mae": {
+        "mean": 32.5486,
+        "sd": 1.1044,
+        "n": 3
+      },
+      "val_mae": {
+        "mean": 29.9923,
+        "sd": 0.7234,
+        "n": 3
+      },
+      "cov95": {
+        "mean": 0.9235,
+        "sd": 0.0126,
+        "n": 3
+      },
+      "width95": null,
+      "per_seed": [
+        {
+          "seed": 0,
+          "test_mae": 32.71655152279398,
+          "val_mae": 30.536477942706124,
+          "cov95": 0.9198369565217391,
+          "width95": null
+        },
+        {
+          "seed": 1,
+          "test_mae": 33.55935457312542,
+          "val_mae": 30.268984948084505,
+          "cov95": 0.9130434782608695,
+          "width95": null
+        },
+        {
+          "seed": 2,
+          "test_mae": 31.369835492009702,
+          "val_mae": 29.171441559293378,
+          "cov95": 0.9375,
+          "width95": null
+        }
+      ]
+    },
+    "100k": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "test_mae": {
+        "mean": 32.6243,
+        "sd": 0.6806,
+        "n": 3
+      },
+      "val_mae": {
+        "mean": 29.3405,
+        "sd": 0.6714,
+        "n": 3
+      },
+      "cov95": {
+        "mean": 0.8949,
+        "sd": 0.0161,
+        "n": 3
+      },
+      "width95": null,
+      "per_seed": [
+        {
+          "seed": 0,
+          "test_mae": 33.10168717757515,
+          "val_mae": 28.636459425120048,
+          "cov95": 0.876358695652174,
+          "width95": null
+        },
+        {
+          "seed": 1,
+          "test_mae": 31.84495338688726,
+          "val_mae": 29.97369105676783,
+          "cov95": 0.904891304347826,
+          "width95": null
+        },
+        {
+          "seed": 2,
+          "test_mae": 32.9262422677745,
+          "val_mae": 29.411236120920172,
+          "cov95": 0.9035326086956522,
+          "width95": null
+        }
+      ]
+    }
+  },
+  "paired": {
+    "per_seed": [
+      {
+        "seed": 0,
+        "d_test_mae_100k_minus_15k": 0.3851,
+        "d_cov95": -0.04348
+      },
+      {
+        "seed": 1,
+        "d_test_mae_100k_minus_15k": -1.7144,
+        "d_cov95": -0.00815
+      },
+      {
+        "seed": 2,
+        "d_test_mae_100k_minus_15k": 1.5564,
+        "d_cov95": -0.03397
+      }
+    ],
+    "mean_d_test_mae": 0.0757,
+    "sd_d_test_mae": 1.6572,
+    "mean_d_cov95": -0.02853,
+    "sd_d_cov95": 0.01828,
+    "n": 3
+  }
+}
