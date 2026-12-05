@@ -8,11 +8,14 @@ numbers from the checkpoints and fails loudly if any of them moved.
 
 Usage:
     python -m scripts.verify_artifacts
-Exit code 0 = every field matches, 1 = at least one mismatch.
+Exit code 0 = every field matches, 1 = at least one mismatch, 2 = incomplete
+(some checkpoint absent, or nothing verified). Pass --allow-partial to accept a
+deliberately reduced checkout.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -33,14 +36,38 @@ PAIRS: List[Tuple[str, str, str]] = [
     ("checkpoints/model_v05.pt", "reports/real_metrics_v05.json", "checkpoints/calibration_v05.json"),
 ]
 
-# Runs on the recommended (random) scaffold ordering. Both use split_seed 0, so the
-# split is identical and only the initialisation differs.
-PAIRS_RANDOM: List[Tuple[str, str, str]] = [
-    ("checkpoints/model_random_s0.pt", "reports/real_metrics_random_s0.json", "checkpoints/calibration_random_s0.json"),
-    ("checkpoints/model_random_s1.pt", "reports/real_metrics_random_s1.json", "checkpoints/calibration_random_s1.json"),
+# Runs on the recommended (random) scaffold ordering. From v0.10 each draw has its
+# own checkpoint, so every row of the headline table is re-derivable, not just quoted.
+PAIRS_DRAWS: List[Tuple[str, str, str, int]] = [
+    (f"checkpoints/model_draw{d}.pt", f"reports/draw{d}.json", f"checkpoints/calibration_draw{d}.json", d)
+    for d in range(10)
+]
+
+# Crossed initialisation seeds on the first three draws: separates run-to-run noise
+# from draw-to-draw spread.
+PAIRS_CROSSED: List[Tuple[str, str, str, int]] = [
+    (f"checkpoints/model_draw{d}_init{i}.pt", f"reports/draw{d}_init{i}.json", f"checkpoints/calibration_draw{d}_init{i}.json", d)
+    for d in (0, 1, 2)
+    for i in (1, 2)
+]
+
+# Same corpus as the legacy headline (100k), same recipe, different split: this is
+# the single row that isolates protocol from corpus.
+PAIRS_CORPUS: List[Tuple[str, str, str, int]] = [
+    ("checkpoints/model_draw0_100k.pt", "reports/draw0_100k.json", "checkpoints/calibration_draw0_100k.json", 0),
+]
+
+# Seed-replication runs: same legacy split and recipe, different weight initialisation.
+# They carry the "seed sd about 1 K" error bar, so they belong to the check.
+PAIRS_SEEDS: List[Tuple[str, str, str]] = [
+    ("checkpoints/seed1_15k.pt", "reports/seed1_15k.json", ""),
+    ("checkpoints/seed2_15k.pt", "reports/seed2_15k.json", ""),
+    ("checkpoints/seed1_100k.pt", "reports/seed1_100k.json", ""),
+    ("checkpoints/seed2_100k.pt", "reports/seed2_100k.json", ""),
 ]
 
 TOL = 1e-6
+allow_partial = False
 
 
 def close(a: float, b: float) -> bool:
@@ -59,19 +86,41 @@ def check(name: str, got: float, want: float, problems: List[str]) -> None:
 def main() -> int:
     data, _ = clean(load_tg("data/raw/polybench_Tg.csv"))
     cache = {}
+    # Graphs depend only on the SMILES, and the twelve splits share most rows: building them once
+    # turns a 20-minute check into a two-minute one without touching any number.
+    graphs: Dict[str, object] = {}
+
+    def samples(rows) -> list:
+        from polyfold.chem import from_smiles
+        from polyfold.data import Sample
+
+        out = []
+        for smi, tg in rows:
+            g = graphs.get(smi)
+            if g is None:
+                g = from_smiles(smi, periodic=True)
+                graphs[smi] = g
+            out.append(Sample(graph=g, n=None, targets={"tg": float(tg)}, params={}))
+        return out
 
     def splits_for(order: str, split_seed: int):
         key = (order, split_seed)
         if key not in cache:
             tr, _va, te, info = scaffold_split(data, order=order, seed=split_seed)
-            cache[key] = (to_samples(tr), to_samples(te), info)
+            cache[key] = (samples(tr), samples(te), info)
         return cache[key]
 
     failures = 0
     verified = 0
     skipped = []
-    runs = [(p, "legacy", 0) for p in PAIRS] + [(p, "random", 0) for p in PAIRS_RANDOM]
-    for (ckpt, report_path, calib_path), order, split_seed in runs:
+    runs = (
+        [(p + (0,), "legacy", 0) for p in PAIRS]
+        + [(p + (0,), "legacy", 0) for p in PAIRS_SEEDS]
+        + [(p, "random", p[3]) for p in PAIRS_DRAWS]
+        + [(p, "random", p[3]) for p in PAIRS_CROSSED]
+        + [(p, "random", p[3]) for p in PAIRS_CORPUS]
+    )
+    for (ckpt, report_path, calib_path, _split_tag), order, split_seed in runs:
         print(f"\n{ckpt}  ->  {report_path}")
         if not os.path.exists(ckpt):
             print("    checkpoint missing, skipped")
@@ -130,7 +179,7 @@ def main() -> int:
             print("    RESULT: all fields reproduced")
 
     print("\nlegacy split used:", splits_for("legacy", 0)[2])
-    print("random split used:", splits_for("random", 0)[2])
+    print("random split used (draw 0):", splits_for("random", 0)[2])
     print(f"checkpoints verified: {verified} / {len(runs)}")
     if skipped:
         print("NOT VERIFIED (checkpoint absent): " + ", ".join(skipped))
@@ -139,10 +188,24 @@ def main() -> int:
         print("\nRESULT: nothing was verified. A clone that skips every checkpoint cannot pass this")
         print("check: the checkpoints are part of the archive, re-download the release assets.")
         return 2
+    if failures:
+        return 1
     if skipped:
-        print("\nRESULT: partial verification only; treat FAILURES: 0 as covering the verified subset.")
-    return 0 if failures == 0 else 1
+        print("\nRESULT: partial verification only - not every checkpoint is present, so this run")
+        print("cannot report a pass. Re-download the release assets, or pass --allow-partial if a")
+        print("deliberately reduced checkout is what you meant to check.")
+        return 0 if allow_partial else 2
+    print(f"\nRESULT: all {verified} archived checkpoints reproduce their reports.")
+    return 0
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Re-derive every archived metric from its checkpoint.")
+    ap.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="return 0 even when some checkpoints are absent (default: treat that as incomplete)",
+    )
+    args = ap.parse_args()
+    allow_partial = args.allow_partial
     sys.exit(main())

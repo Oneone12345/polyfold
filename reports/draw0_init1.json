@@ -1,0 +1,143 @@
+{
+  "data": {
+    "source": "polybench_Tg.csv",
+    "clean": {
+      "total": 7367,
+      "unparsable": 0,
+      "wrong_ports": 0,
+      "bad_value": 0,
+      "duplicates": 0,
+      "kept": 7367,
+      "unique_structures": 7367,
+      "repeat_groups": 0,
+      "repeat_median_std_k": 0.0
+    },
+    "split": {
+      "n_train": 5887,
+      "n_val": 741,
+      "n_test": 739,
+      "order": "random",
+      "seed": 0,
+      "scaffolds": 3110,
+      "largest_group": 1005,
+      "train_scaffolds": 2356,
+      "test_scaffolds": 401,
+      "test_seen_in_train": 0,
+      "test_fraction": 0.1003,
+      "val_fraction": 0.1006
+    },
+    "tg_range_K": [
+      134.15,
+      768.15
+    ]
+  },
+  "n_params": 156930,
+  "best_val_mae": 26.994147247438004,
+  "test": {
+    "mae": 28.083240178047557,
+    "rmse": 44.142647713039345,
+    "r2": 0.8146528486789083,
+    "baseline_median_mae": 94.63869418132612,
+    "improvement_pct": 70.32583720540295
+  },
+  "coverage": {
+    "68": 0.7293640054127198,
+    "95": 0.925575101488498
+  },
+  "per_bin": {
+    "0-250K": {
+      "n": 6,
+      "mae": 29.169119771321608
+    },
+    "250-400K": {
+      "n": 239,
+      "mae": 29.773594235216724
+    },
+    "400-550K": {
+      "n": 377,
+      "mae": 24.706688666305745
+    },
+    "550-1000K": {
+      "n": 117,
+      "mae": 35.454607893462864
+    }
+  },
+  "train_time_sec": 613.3,
+  "physics_weight": 0.3,
+  "physics_mode": "loss",
+  "split": "random",
+  "seed": 1,
+  "split_seed": 0,
+  "fox_flory": {
+    "polystyrene (PS)": {
+      "tg_inf_pred": 374.3429701571566,
+      "tg_inf_true": 375.15,
+      "k_pred": 78173.64250625983,
+      "k_true": 72790.0,
+      "r2": 0.9997102836552867
+    },
+    "poly(methyl methacrylate) (PMMA)": {
+      "tg_inf_pred": 396.12039547962377,
+      "tg_inf_true": 397.15,
+      "k_pred": 122466.87197062917,
+      "k_true": 117942.0,
+      "r2": 0.9961133347188087
+    },
+    "poly(tert-butyl acrylate) (PtBA)": {
+      "tg_inf_pred": 287.584315102361,
+      "tg_inf_true": 292.15,
+      "k_pred": 44455.913037735416,
+      "k_true": 50422.0,
+      "r2": 0.994961597709937
+    },
+    "poly(vinyl acetate) (PVAc)": {
+      "tg_inf_pred": 299.949200497949,
+      "tg_inf_true": 303.15,
+      "k_pred": 359344.3676328637,
+      "k_true": 370000.0,
+      "r2": 0.9997550770694547
+    },
+    "poly(L-lactide) (PLLA)": {
+      "tg_inf_pred": 327.05575829717117,
+      "tg_inf_true": 331.15,
+      "k_pred": 552574.7070792618,
+      "k_true": 560000.0,
+      "r2": 0.9999466220937824
+    }
+  },
+  "provenance": {
+    "python": "3.13.18",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cpu",
+    "argv": [
+      "C:\\Users\\28231\\Desktop\\AI\\PolyFold\\polyfold\\train_real.py",
+      "--split",
+      "random",
+      "--split-seed",
+      "0",
+      "--seed",
+      "1",
+      "--init",
+      "checkpoints/pretrained.pt",
+      "--physics",
+      "0.3",
+      "--physics-mode",
+      "loss",
+      "--out",
+      "checkpoints/model_draw0_init1.pt",
+      "--report",
+      "reports/draw0_init1.json"
+    ],
+    "rdkit": "2026.09.3",
+    "git_commit": null,
+    "pretrain": {
+      "path": "checkpoints/pretrained.pt",
+      "config": {
+        "hidden": 64,
+        "layers": 3
+      },
+      "corpus_rows": 14884,
+      "epochs": 4
+    }
+  }
+}

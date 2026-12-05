@@ -6,21 +6,23 @@
 
 Archived on Zenodo. The concept DOI [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457)
 always resolves to the latest archived release, so cite that one; per-version DOIs are listed under
-[Releases](https://github.com/Oneone12345/polyfold/releases) (the version this file describes is v0.9.0,
-and its per-version DOI is listed there; v0.8.0 is
-[10.5281/zenodo.24865519](https://doi.org/10.5281/zenodo.24865519); v0.7.0 is
-[10.5281/zenodo.24864119](https://doi.org/10.5281/zenodo.24864119)). The 2026-12-05 audit corrections
-are in v0.6.0 onward, the two-protocol results in v0.8.0, the split-draw replication in v0.9.0, and all
-of it is documented in [docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
+[Releases](https://github.com/Oneone12345/polyfold/releases) (the version this file describes is v0.10.0;
+v0.9.0 is [10.5281/zenodo.24866047](https://doi.org/10.5281/zenodo.24866047), v0.8.0 is
+[10.5281/zenodo.24865519](https://doi.org/10.5281/zenodo.24865519)). The 2026-12-05 audit corrections
+are in v0.6.0 onward, the two-protocol results in v0.8.0, the split-draw replication in v0.9.0, and the
+split repair with the ten-draw replication - including the withdrawal of the 9.9 K draw-spread claim - in
+v0.10.0, documented in [docs/audit_v0.10.md](docs/audit_v0.10.md) and
+[docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
 
 What this repository contains: a reproducible glass-transition-temperature baseline, six attempted
 negative results (graded individually, not pooled into a count), and an evaluation protocol strict
 enough to contradict its own headline numbers.
 
-**Current headline, stated with its error bar:** 33.1 K test MAE on the archived deterministic split and
-23.2-30.1 K across three random scaffold draws, with a seed sd of about 1 K. The split protocol moves the
-number by about 10 K and so does the draw itself; the GNN-versus-XGBoost difference is at most 2.6 K and
-changes sign between draws, so no architecture advantage is claimed in either direction.
+**Current headline, with its error bar:** 27.6 +/- 1.0 K test MAE across ten balanced random scaffold
+draws (range 26.3-29.6 K), against 33.10 K on the archived deterministic split. Same corpus, same recipe,
+so the protocol alone is worth 3.1 K. Inside the random protocol the draw and the weight initialisation
+each move the number by about 1 K, and the GNN-versus-XGBoost gap (-0.23 +/- 1.30 K) is smaller than
+either, so **no architecture advantage is claimed in either direction**.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
 > (message passing [5], conditioning vectors, Gaussian NLL, conformal prediction [7]). The contribution
@@ -45,20 +47,20 @@ repository clearly beats.
 - **Han et al.** [1], *Polymers* 2026, 18(19), 2445, compares random, scaffold, curator-class and
   property-range holdouts on the same 7,367 rows. A histogram gradient booster reaches **28.5 K MAE** on
   their scaffold holdout and **23.9 K under random cross-validation**, and their split-conformal coverage
-  falls from 0.899 (random) to 0.683 / 0.214 (class / property holdout). **28.5 K is 4.6 K better than
-  this repository's protocol-compliant 33.10 K** (which itself moves by about 1 K between seeds, so this
-  gap is several times the noise floor), and 23.9 K is a reminder that protocol alone moves the number by
-  more than any model difference discussed here.
+  falls from 0.899 (random) to 0.683 / 0.214 (class / property holdout). Their 28.5 K is **4.6 K better
+  than this repository's legacy-split 33.10 K**, and **level with the ten random draws reported here
+  (27.6 +/- 1.0 K)**. The hold-outs use different group definitions, so neither comparison is a ranking;
+  both are stated so that the model is not read as state of the art in either protocol.
 - **PolyMetriX** [2] (Kunchapu & Jablonka, *npj Comput. Mater.* 2025) built and curated the same 7,367-row
   Tg set, and documents both the median-of-sources deduplication and the irreducible label noise that
   survives it.
 
 Three consequences are accepted rather than argued away:
 
-1. **32.72 K is not the best number on this dataset, and is not claimed to be.** It is this
-   implementation's best-of-three on the test set; the protocol-compliant number (selected on validation)
-   is 33.10 K. A tree model with better features from the same group of authors is 4.6 K better at the
-   same kind of holdout [1].
+1. **This is not the best number on this dataset, and is not claimed to be.** The legacy-split 33.10 K is
+   4.6 K behind Han et al.'s 28.5 K; the random draws (27.6 K) are level with it but use a different
+   grouping. 32.72 K, the configuration this implementation selected after seeing test scores, is kept
+   visible only as a labelled optimistic row.
 2. Three findings below (scaffold holdout being much harder than random, conformal coverage degrading
    under shift, similarity being a weak error predictor) are **replications** of Han et al. [1], not
    discoveries. The pretraining-scaling result, the composition-versus-sequence decomposition and the
@@ -103,44 +105,66 @@ wide. The protocol rule (do not choose on test) still stands - it is about proce
 0.38 K - but "v0.5 beats v0.4" is not a claim this dataset can support, and it is no longer made.
 The same noise floor also means a 2.4 K gap to XGBoost cannot be resolved by this design at all.
 
-### Protocol sensitivity: the same model spans 23-33 K
+### Protocol and draw sensitivity: 26-30 K across ten random draws, 33.1 K on the archived split
 
-The legacy ordering is disclosed as a defect (limitation 3). Here is the recommended protocol - the
-Murcko groups shuffled with a fixed seed, the split held constant and only the initialisation varied:
+The legacy ordering is disclosed as a defect (limitation 3). Three things are varied separately here so
+that each gets its own number: the Murcko-group shuffle (ten draws), the weight initialisation inside a
+single draw (three draws x three seeds), and the pretraining corpus (draw 0 at 14.9k and at 100k rows,
+split held fixed).
 
-| Split | Test rows / scaffolds | PolyFold GNN | XGBoost | Random forest |
-|---|---|---|---|---|
-| legacy (deterministic, archived) | 736 / 736, all singletons | 33.10 K (val-selected) | 35.50 K | 37.44 K |
-| random scaffold, split seed 0 | 705 / 429 | **23.20 K** | **22.88 K** | 25.77 K |
-| random scaffold, split seed 1 | 736 / 367 | 25.26 K | 26.04 K | 30.92 K |
-| random scaffold, split seed 2 | 731 / 386 | 30.07 K | 31.08 K | 33.29 K |
+<!-- BEGIN GENERATED: split-draws -->
+| Draw | Test rows | Test scaffolds | PolyFold GNN | XGBoost | Random forest | GNN - XGB |
+|---|---|---|---|---|---|---|
+| 0 | 739 | 401 | 29.62 | 29.79 | 32.42 | -0.17 |
+| 1 | 737 | 390 | 28.87 | 27.39 | 30.02 | +1.48 |
+| 2 | 742 | 420 | 27.27 | 26.50 | 31.34 | +0.77 |
+| 3 | 737 | 428 | 27.23 | 26.67 | 29.71 | +0.57 |
+| 4 | 737 | 381 | 26.72 | 28.28 | 33.08 | -1.56 |
+| 5 | 737 | 370 | 27.74 | 28.90 | 31.63 | -1.17 |
+| 6 | 738 | 335 | 26.28 | 29.02 | 32.24 | -2.74 |
+| 7 | 737 | 444 | 27.26 | 26.25 | 29.22 | +1.01 |
+| 8 | 737 | 383 | 27.32 | 27.29 | 30.51 | +0.03 |
+| 9 | 738 | 358 | 27.39 | 27.91 | 29.08 | -0.52 |
+| **mean +/- sd** | | | **27.57 +/- 0.99** | | | **-0.23** |
+<!-- END GENERATED: split-draws -->
 
-Three consequences, and all three weaken the case for this model rather than strengthening it:
+`scripts/run_draws.py` regenerates every row, and `scripts/make_tables.py` writes the table from the
+reports, so the numbers cannot drift from the artifacts. The legacy row (33.10 K; XGBoost 35.50 K,
+random forest 37.44 K) is on a different split and is not part of the mean.
 
-1. **The split protocol is the largest lever in the project**: about 10 K, roughly ten times the seed sd.
-   A Tg error without its split protocol is uninterpretable, which is the thesis of this repository.
-2. **So is the draw within a protocol.** Holding the architecture, features and budget fixed and changing
-   only the Murcko-group shuffle moves the same model from 23.20 K to 30.07 K, a 9.9 K spread
-   (`scripts/split_draws.py` -> `reports/split_draws.json`). One random split is one sample, not the
-   distribution of splits, which is why the number is quoted as a range.
-3. **The GNN-versus-XGBoost gap is smaller than both and changes sign.** It is -2.58 K on the legacy
-   ordering (bootstrap interval covers the tree), +0.33 K on split seed 0, -0.78 K on seed 1 and -1.01 K
-   on seed 2: within +/-2.6 K and not monotone in anything this project controls. The -7% quoted in
-   earlier versions was a test-selected GNN run compared against a test set made entirely of singleton
-   scaffolds, which penalises the tree more than the GNN; that comparison is withdrawn as of v0.7.0 and
-   replaced by this table. **No architecture ranking is claimed in either direction.**
+What the ten draws separate out:
 
-One side observation is worth the space: **calibration inverts**. On the harder legacy test set 95%
-coverage is 87.6% (under-covered); on the easier random test set it is 99.6% (over-covered), because q95
-is fitted on a validation draw that is harder than the test draw. Coverage here measures split
-composition at least as much as model quality.
+1. **The draw is worth about 1 K, not 10.** Mean 27.57 K, sd 0.99 K (95% CI on the sd [0.68, 1.80]),
+   observed range 26.28-29.62 K, 95% CI on the mean [26.86, 28.27]. Ten draws is a small sample and the
+   range is 3.3 K, but the distribution is not wide: the v0.9 figure of 9.9 K came from comparing a
+   legacy-split run against a random-split run, i.e. two things changed at once.
+2. **The initialisation is worth about the same as the draw.** Draw 0 gives 29.62 / 28.08 / 27.21 K on
+   seeds 0/1/2 (sd 1.22), draw 1 gives 28.87 / 28.96 / 29.27 (sd 0.21), draw 2 gives 27.27 / 27.12 /
+   26.25 (sd 0.55); mean within-draw sd 0.66 K. Neither component can be reduced by averaging the other.
+3. **The protocol is worth 3.1 K at identical corpus and recipe**: 33.10 K on the legacy split versus
+   29.97 K on draw 0 with the 100k corpus. That is the honest size of the effect v0.9 reported as ~10 K.
+4. **The corpus is worth nothing measurable**: draw 0 moves from 29.62 K (14.9k rows) to 29.97 K (100k
+   rows), +0.35 K, consistent with result 4 below.
+
+Ordering the error sources by size, which is the useful form of this table: near-duplicate label noise in
+the source table (median 23 K within clusters, an upper bound - see 7) dwarfs everything; the split
+protocol is 3.1 K; the draw and the initialisation are about 1 K each; and the GNN-versus-XGBoost gap is
+below all of them. **No architecture ranking is claimed in either direction**: the gap is
+-0.23 +/- 1.30 K over the ten draws (95% CI [-1.16, +0.70]), 5 of 10 draws favouring the tree, sign test
+p = 1.0.
+
+A check that supports this ordering: **conformal coverage is close to nominal on the balanced random
+draws**, 0.936-0.973 at the 95% level (0.62-0.73 at 68%), against 87.6% on the legacy split. The
+under-coverage that v0.5-v0.9 discussed is a property of the legacy hold-out, not of the procedure.
+
+One side observation is worth the space: **calibration does not invert once the split is sane**. On the
+legacy test set 95% coverage is 87.6% (under-covered); on the ten balanced draws it is 0.936-0.973 around
+a nominal 0.95. The earlier v0.9 wording that "interval quality runs opposite to accuracy" compared two
+legacy-split configurations (v0.4: 92.0% coverage and 32.72 K; v0.5: 87.6% and 33.10 K) and got the
+direction backwards - v0.4 was better on both axes. That sentence is withdrawn.
 
 Bootstrap intervals (10,000 resamples over test rows, `scripts/bootstrap_ci.py` ->
 `reports/bootstrap_ci.json`): v0.5 [30.65, 35.67], v0.4 [30.32, 35.35], v0.3 [32.24, 37.57].
-
-Interval quality runs opposite to accuracy: 95% coverage is **87.6%** for v0.5 and 92.0% for v0.4. The
-configuration that generalises better on the point estimate is the one whose intervals are worse, which is
-why result 4 below is stated as a joint accuracy-and-calibration claim rather than an accuracy claim.
 
 High-temperature region (Tg > 550 K): 43.53 K for v0.5 and 41.44 K for v0.4, versus 48.21 K for the v0.3
 baseline. The 115.99 K median baseline is not a fair reference either: it measures the 106.5 K gap between
@@ -154,15 +178,15 @@ the train and test Tg medians, which any model beats.
 | Han et al. 2026 [1] | random cross-validation | same | 23.9 K |
 | PolyFold v0.5 (this repo) | scaffold, deterministic `legacy` grouping | port-closed GNN, 157k parameters | 33.10 K (95% CI 30.65-35.67) |
 | PolyFold v0.4 (this repo) | same | same | 32.72 K, test-selected |
-| PolyFold, random scaffold split (this repo) | scaffold groups shuffled, three draws | same | 23.20 / 25.26 / 30.07 K |
+| PolyFold, random scaffold split (this repo) | scaffold groups shuffled, ten draws | same | 27.57 +/- 0.99 K (range 26.28-29.62) |
 
-Han et al. are **4.6 K better** than the protocol-compliant legacy-split configuration on the same 7,367
-records, on a scaffold holdout that is not the same grouping. On random scaffold orderings this
-repository lands at 23.20-30.07 K depending on the draw, bracketing their 23.9 K random-CV number - which
-is the expected outcome if protocol and draw, not architecture, set the scale. **This repository does not
-claim the best Tg model, and none of these pairings is a like-for-like benchmark**: different scaffold
-grouping, features and model families. They are printed here so that no reader has to discover them
-elsewhere and conclude they were hidden.
+Han et al. are **4.6 K better** than the legacy-split configuration on the same 7,367 records, on a
+scaffold holdout that is not the same grouping. On balanced random scaffold orderings this repository
+lands at 27.6 K, i.e. level with their 28.5 K scaffold number and 3.7 K behind their 23.9 K random-CV
+number. Both comparisons mix protocols, so neither is a ranking; what they show is that architecture is
+not what sets the scale here. **This repository does not claim the best Tg model, and none of these
+pairings is a like-for-like benchmark**: different scaffold grouping, features and model families. They
+are printed here so that no reader has to discover them elsewhere and conclude they were hidden.
 
 ---
 
@@ -190,13 +214,16 @@ structure. Treat the number as a pipeline sanity check, not evidence. See `polyf
 Most of AF2's signal comes from evolutionary homologues. Synthetic polymers have no evolutionary history
 and no homologue database. This is not "a bit worse"; the entire information channel is absent.
 
-### 3. Conformal coverage does not hold under scaffold extrapolation - but the cause is the split
+### 3. Conformal coverage fails on the legacy hold-out and recovers on balanced random draws
 
-Nominal 95% -> actual 92.0% on the headline model (v0.4, single global quantile), which is the same
+Nominal 95% -> actual 87.6% on the headline model (v0.5, single global quantile), which is the same
 direction Han et al. report with a larger effect on class and property hold-outs (0.683 / 0.214) [1].
-The three-way comparison below, however, was archived on the **v0.3 model (34.80 K)** in
-`reports/calibration_binned.json` and `reports/ood_calibration.json`; the v0.4 coverage figures are in
-`reports/real_metrics_v04.json`.
+The evidence that the cause is the split, rather than the procedure, is the ten balanced random draws:
+95% coverage there is **0.936-0.973** (68% coverage 0.62-0.73), i.e. nominal to slightly conservative,
+against 0.876 on the legacy hold-out (`reports/draw0.json` ... `draw9.json`, fields `coverage.95`).
+The three-way comparison below was archived on the **v0.3 model (34.80 K)** in
+`reports/calibration_binned.json` and `reports/ood_calibration.json`; the v0.4/v0.5 coverage figures are
+in `reports/real_metrics_v04.json` and `reports/real_metrics_v05.json`.
 
 | Calibration (v0.3 model) | 68% coverage | 95% coverage | 95% width |
 |---|---|---|---|
@@ -239,17 +266,15 @@ Tg values, and why oligomer behaviour is a blank spot.
 
 ### 6. The GNN's advantage does not survive a change of split draw
 
-The GNN is 2.58 K better than XGBoost on the legacy ordering (33.10 vs 35.50, bootstrap interval
-[30.65, 35.67] covers the tree) and 0.33 / 0.78 / 1.01 K worse-or-better in no consistent direction on
-the three random orderings (Table above). Across the four draws the same unchanged architecture moves by
-9.90 K while the GNN-XGBoost difference stays inside 2.58 K and changes sign twice: on this table the
-draw and the protocol set the number, and the architecture choice is worth less than either.
+The GNN is 2.40 K better than XGBoost on the legacy ordering (33.10 vs 35.50, bootstrap interval
+[30.65, 35.67] covers the tree). On ten balanced random draws the same unchanged architecture is
+**-0.23 +/- 1.30 K** from the tree (95% CI [-1.16, +0.70]), with the tree ahead in 5 of 10 draws
+(sign test p = 1.0). The per-draw numbers are in the table above.
 
-*Strength of evidence*: four draws, same features, same budget, one command to reproduce each
-(`scripts/split_draws.py` reads the archived reports). The caveats are that one tree build was measured
-per draw, that histogram binning moves XGBoost by about 0.2 K between builds, and that the two extra
-random draws are archived as JSON rather than as weights - they are reproducible in about four minutes
-each with the documented command, but `scripts/verify_artifacts.py` does not re-derive them.
+*Strength of evidence*: ten draws with a fixed recipe, all ten checkpoints and both baseline reports
+archived, one command to regenerate the whole table (`scripts/run_draws.py`). Caveats: one tree build per
+draw, and histogram binning moves XGBoost by about 0.2 K between builds, which is small next to the
+1.3 K spread of the gap.
 
 ---
 
@@ -305,8 +330,11 @@ python -m scripts.reproduce
 # skip pretraining, ~8 min
 python -m scripts.reproduce --fast
 
-# correctness-first protocol: group-shuffled split (numbers will differ)
+# correctness-first protocol: group-shuffled split, split seed 0 (numbers differ from the legacy row)
 python -m scripts.reproduce --split random
+
+# the ten-draw replication behind the headline table (resumable; --workers 3 for parallel training)
+python -m scripts.run_draws
 ```
 
 `reproduce` writes `checkpoints/model_reproduced.pt` and `reports/*_reproduced.json`, so the archived
@@ -315,9 +343,9 @@ violation (`0xC0000005`), the OpenMP runtimes of numpy / scikit-learn / xgboost 
 `OMP_NUM_THREADS=2` first. It does not change the numbers.
 
 If you are reviewing this repository rather than using it, read
-[docs/reviewer_guide.md](docs/reviewer_guide.md): it lists the five checks worth running, the expected
-output of each, and the claims that are deliberately not made. Step 1 works offline in about two minutes
-because the data tables and all seven checkpoints are committed.
+[docs/reviewer_guide.md](docs/reviewer_guide.md): it lists the checks worth running, the expected
+output of each, and the claims that are deliberately not made. Step 1 works offline because the data
+tables and all 26 checkpoints are committed.
 
 Single-molecule inference:
 
@@ -326,16 +354,15 @@ python -m polyfold.predict --smiles "*CC(c1ccccc1)*"          # polystyrene
 python -m polyfold.predict --smiles "*CC(c1ccccc1)*" --n 30   # degree of polymerisation 30
 ```
 
-Output (regenerated 2026-12-05 with `checkpoints/model_v04.pt`; the previous block in this README was
-produced with an older calibration file and could not be reproduced):
+Output (regenerated 2026-12-06 with the default `checkpoints/model_v05.pt` and its calibration sidecar):
 
 ```
 repeat unit: *CC(c1ccccc1)*   degree of polymerisation: not provided (normal for real data)
-  Tg   =   376.5 K ( 103.3 C)   sigma_raw=16.8 -> sigma_cal=27.4
-         68%: [349, 404]   95%: [306, 447]
+  Tg   =   378.2 K ( 105.0 C)   sigma_raw=10.6 -> sigma_cal=14.7
+         68%: [363, 393]   95%: [343, 413]
 ```
 
-**Read 103.3 C as an in-distribution check, not a generalisation result.** All 703 training rows sharing
+**Read 105.0 C as an in-distribution check, not a generalisation result.** All 703 training rows sharing
 the polystyrene scaffold are in the training set (median 347 K, range 181-603 K), and PS's Fox-Flory
 points are used as supervision at every batch. See DESIGN.md section 13.1.
 
@@ -362,18 +389,23 @@ polyfold/
 
 scripts/
   reproduce.py         one-command reproduction with SHA-256 verification (writes *_reproduced artifacts)
+  run_draws.py         the whole ten-draw replication in one command (resumes, --workers N for parallelism)
+  split_draws.py       aggregates the ten draws, the crossed seeds and the corpus control into split_draws.json
+  make_tables.py       regenerates the derived Markdown table in this file from the reports (--check for CI)
+  label_noise.py       near-duplicate label-noise bound on the source table
   seq_variance.py      variance decomposition of the copolymer DFT table
   seed_variance.py     aggregates the per-seed reports into mean +/- sd
-  split_draws.py       aggregates the four split draws into reports/split_draws.json
   bootstrap_ci.py      bootstrap CI for test MAE (source of the interval quoted above)
   verify_artifacts.py  re-derives every archived metric from its checkpoint and fails on any drift
 
 docs/
   sequence_effect_variance.md    what the +233% actually measures
-  reviewer_guide.md              the five checks to run, expected output, withdrawn claims
+  audit_2026-12-05.md           the v0.5 audit corrections
+  audit_v0.10.md                the v0.9.0 review, what it found, and the split repair
+  reviewer_guide.md              the checks to run, expected output, withdrawn claims
 
 reports/               archived result artifacts (JSON), see reports/README.md
-checkpoints/           the seven models behind the reported numbers (committed on purpose)
+checkpoints/           26 models behind the reported numbers (committed on purpose)
 tests/                 smoke tests
 ```
 
@@ -414,21 +446,23 @@ If you use this data, cite the original works:
 2. **The numbers are not comparable to the literature.** 33.10 K and 32.72 K are scaffold extrapolation on
    a deterministic split, while most published Tg errors are random-split cross-validation numbers; on this
    exact table Han et al. report 23.9 K under random CV and 28.5 K on their scaffold hold-out [1]. This
-   repository's own random-split runs give 23.20-30.07 K over three draws, so the protocol and the draw
-   together move the number by about 10 K. The directly comparable number, 28.5 K for a tree model on
-   their holdout, is better than 33.10 K.
+   repository's own balanced random draws give **27.57 +/- 0.99 K over ten draws**, and holding corpus and
+   recipe fixed the deterministic split is 3.1 K worse than a random one. The directly comparable number,
+   28.5 K for a tree model on their holdout, is 4.6 K better than the legacy split and level with the
+   random draws.
 3. **The archived headline numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic
    polymers and all 703 rows of the benzene scaffold into training, so the test set contains no
    acyclic-backbone polymer, its 736 rows are 736 singleton scaffolds, and train/test Tg medians differ by
-   106.5 K. `--split random --split-seed 0` is the recommended protocol; it yields 5,894 / 768 / 705 with
-   a test median of 458.2 K and 429 test scaffolds, and it is reported alongside, not instead of, the
-   legacy numbers.
+   106.5 K. `--split random --split-seed d` is the recommended protocol; the ten balanced draws give
+   about 5,890 / 740 / 737 with 335-444 test scaffolds each, and they are reported alongside, not instead
+   of, the legacy numbers, because replacing them would silently invalidate every artifact from v0.5.
 4. **The high-Tg region is still poor** (41 K), because training data above 550 K is sparse (619 rows).
 5. **No 3D conformations**, so hydrogen-bond and dipole dominated systems (PMMA, nylon) are systematically
    off.
-6. **Small-n seed replication: 3 seeds per corpus.** Run-to-run sd is 1.10 K (14.9k) and 0.68 K (100k),
-   so differences below ~1 K are noise - including the 0.38 K between the two headline rows. This is an
-   improvement on single-seed reporting, not a substitute for it.
+6. **Run-to-run replication is small-n.** Three initialisation seeds inside each of three draws give a
+   within-draw sd of 0.2-1.2 K (mean 0.66 K); the ten draws give a between-draw sd of 0.99 K. Differences
+   below about 1 K are therefore noise - including the 0.38 K between the two legacy headline rows and the
+   0.23 K GNN-XGBoost gap. This is an improvement on single-seed reporting, not a substitute for it.
 7. **The physical prior is an expressiveness patch, not a knowledge source.** Its Fox-Flory recovery is a
    memory check on five polymers whose curves were fed in during training.
 8. **The two PolyFold rows are a selection experiment, not two models.** Three configurations were tried
@@ -439,14 +473,19 @@ If you use this data, cite the original works:
    (limitation 6) the 0.38 K is uninformative; what is left is the 2.4 K gap to XGBoost, which the
    bootstrap interval also fails to resolve.
 9. **"duplicates: 0" means exact-SMILES duplicates only.** Re-normalising by the H-capped InChIKey skeleton
-   shows 116 clusters / 264 rows that are the same polymer written differently, with a median within-cluster
-   Tg spread of 24 K. The label noise floor is therefore tens of kelvin, not zero, which is consistent with
-   PolyMetriX's own analysis of the same table [2].
+   shows 115 clusters / 252 rows that are the same polymer written differently, with a median within-cluster
+   Tg spread of 23 K and a p90 of 79 K (`scripts/label_noise.py` -> `reports/label_noise.json`). The label
+   noise floor is therefore tens of kelvin, not zero, which is consistent with PolyMetriX's own analysis of
+   the same table [2]. It is an upper bound, not a measured noise level: the table carries no molecular
+   weight, so part of each spread is real chain-length dependence.
 10. **Archived JSON artifacts are not byte-identical to their producing run.** Non-ASCII keys were
     translated to English on 2026-12-05; no numeric value changed, and `scripts/verify_artifacts.py`
-    re-derives every reported metric from its checkpoint to prove it (7/7 checkpoints reproduce exactly).
+    re-derives every reported metric from its checkpoint to prove it (26/26 checkpoints reproduce exactly).
+    Two checkpoints from v0.9.0 were deleted rather than kept: they were trained on the split that v0.10.0
+    repairs, so they cannot reproduce their own numbers.
 
-A full list of corrected claims and fixed defects is in [DESIGN.md section 14](DESIGN.md).
+A full list of corrected claims and fixed defects is in [DESIGN.md sections 14-15](DESIGN.md) and
+[docs/audit_v0.10.md](docs/audit_v0.10.md).
 
 ---
 

@@ -1,0 +1,16 @@
+{
+  "source": "data/raw/polybench_Tg.csv",
+  "rows": 7367,
+  "unparsed": 128,
+  "unique_skeletons": 7102,
+  "skeletons_with_more_than_one_row": 115,
+  "rows_in_those_clusters": 252,
+  "spread_K": {
+    "median": 23.0,
+    "mean": 37.86821739130434,
+    "p90": 79.0,
+    "max": 228.49999999999997
+  },
+  "share_of_rows_in_multi_row_clusters": 0.0342,
+  "interpretation": "Within-cluster spread is an upper bound on label noise: the table carries no molecular weight, so part of the spread is real chain-length dependence (Fox-Flory). It is quoted as a bound, never as a noise estimate."
+}

@@ -3,16 +3,17 @@ message: "If you use this code or the negative results, please cite it as below.
 title: "PolyFold: a negative-results study of AlphaFold2-style modelling for polymers"
 abstract: >-
   A reproducible glass-transition-temperature baseline for polymers under two scaffold-disjoint
-  protocols (test MAE 33.1 K on the archived deterministic split, 23.2-30.1 K across three random
-  scaffold draws, seed sd about 1 K, draw-to-draw spread 9.9 K), together with six attempted negative
-  results on transferring AlphaFold2 methodology - including that the GNN-versus-gradient-boosting gap
-  stays inside 2.6 K and changes sign between draws, so no architecture ranking is supported - and one
-  positive result with its confound resolved (composition versus sequence architecture in copolymer
-  EA/IP prediction).
+  protocols: 27.57 +/- 0.99 K test MAE across ten balanced random scaffold draws (range 26.28-29.62 K)
+  and 33.10 K on the archived deterministic split, with the protocol worth 3.1 K at fixed corpus and the
+  draw and the weight initialisation worth about 1 K each. Six attempted negative results on transferring
+  AlphaFold2 methodology - including that the GNN-versus-gradient-boosting gap (-0.23 +/- 1.30 K over the
+  ten draws) supports no architecture ranking, and that near-duplicate label noise in the source table is
+  an order of magnitude larger than any model difference - plus one positive result with its confound
+  resolved (composition versus sequence architecture in copolymer EA/IP prediction).
 authors:
   - name: "Oneone12345"
-version: "0.9.0"
-date-released: "2026-12-05"
+version: "0.10.0"
+date-released: "2026-12-06"
 doi: "10.5281/zenodo.24860457"
 url: "https://doi.org/10.5281/zenodo.24860457"
 license: MIT

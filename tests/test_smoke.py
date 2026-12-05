@@ -73,15 +73,32 @@ def test_cleaning_drops_out_of_range_and_duplicates():
 
 
 def test_scaffold_split_has_no_overlap():
-    rows = [(s, 300.0) for s in ["*CC*", "*CCC*", "*c1ccccc1*", "*CCc1ccccc1*", "*CO*", "*CN*"]]
-    data = [(s, t) for s, t in rows]
-    tr, va, te, groups = scaffold_split(data, seed=0, order="random")
-    assert len(tr) + len(va) + len(te) == len(data)
-    assert len(groups) >= 1
-    # deterministic for a fixed seed
-    tr2, va2, te2, _ = scaffold_split(data, seed=0, order="random")
-    assert [s for s, _ in tr] == [s for s, _ in tr2]
-    assert [s for s, _ in te] == [s for s, _ in te2]
+    """Real invariants on the real 7,367-row table, over ten seeds.
+
+    The old version of this test only checked row conservation and determinism, so a
+    split with the same scaffold on both sides - or with a collapsed 164-row test set -
+    passed. This is the regression test for the greedy-splitter bug.
+    """
+    from polyfold.realdata import load_tg, murcko_key
+
+    data, _ = clean(load_tg("data/raw/polybench_Tg.csv"))
+    if len(data) < 7000:  # data table not present in this checkout
+        pytest.skip("full Tg table not available")
+
+    for seed in range(10):
+        tr, va, te, info = scaffold_split(data, seed=seed, order="random")
+        tr_scaf = {murcko_key(s) for s, _ in tr}
+        te_scaf = {murcko_key(s) for s, _ in te}
+        assert tr_scaf & te_scaf == set(), f"scaffold overlap between train and test, seed {seed}"
+        assert info["test_seen_in_train"] == 0
+        assert len(tr) + len(va) + len(te) == len(data)
+        assert 0.08 <= len(te) / len(data) <= 0.12, f"seed {seed}: {len(te)} test rows"
+
+    # determinism for a fixed seed
+    tr2, _, te2, _ = scaffold_split(data, seed=0, order="random")
+    tr1, _, te1, _ = scaffold_split(data, seed=0, order="random")
+    assert [s for s, _ in tr1] == [s for s, _ in tr2]
+    assert [s for s, _ in te1] == [s for s, _ in te2]
 
 
 def test_legacy_split_is_reproducible():

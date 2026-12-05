@@ -1,80 +1,146 @@
-"""Aggregate the split-draw replication into one table.
+"""Aggregate the split-draw replication into one table, with uncertainty.
 
-The question this answers is the one a referee asks about a single random
-scaffold split: if the Murcko groups had been shuffled with a different seed,
-would the GNN-versus-XGBoost comparison have come out the other way? Four
-draws are available - the deterministic legacy ordering plus three random
-orderings (split seeds 0, 1, 2), each evaluated with the same features and the
-same training budget.
+Ten random scaffold draws, a crossed seed check on the first three (init seeds
+0/1/2 on the same split), and one 100k-corpus run on draw 0, so that protocol,
+draw and seed effects can be read separately instead of being collapsed into
+one number.
 
 Run from the repository root:
 
     python -m scripts.split_draws
 
-Reads the per-run reports, writes reports/split_draws.json and prints the
-table. Nothing is retrained.
+Reads the per-run reports, writes reports/split_draws.json and prints the table.
+Nothing is retrained.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-DRAWS = [
-    ("legacy (deterministic)", "reports/real_metrics_v05.json", "reports/baseline_classic.json"),
-    ("random, split seed 0", "reports/real_metrics_random_s0.json", "reports/baseline_random.json"),
-    ("random, split seed 1", "reports/real_metrics_random_split1.json", "reports/baseline_random_split1.json"),
-    ("random, split seed 2", "reports/real_metrics_random_split2.json", "reports/baseline_random_split2.json"),
-]
+import numpy as np
+from scipy import stats
 
-# Second initialisation on the split-0 draw; reported alongside, not averaged in
-SECOND_INIT = ("random, split seed 0, init seed 1", "reports/real_metrics_random_s1.json", None)
+DRAWS = list(range(10))
+LEGACY_GNN = "reports/real_metrics_v05.json"
+LEGACY_BASE = "reports/baseline_classic.json"
+CROSSED_INITS = (1, 2)
+CROSSED_DRAWS = (0, 1, 2)
+CORPUS_100K = "reports/draw0_100k.json"
 
 
 def _load(path: str) -> Dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _row(label: str, gnn_path: str, base_path: str | None) -> Dict:
+def _row(draw: int) -> Dict:
+    gnn_path = f"reports/draw{draw}.json"
+    base_path = f"reports/baseline_draw{draw}.json"
     gnn = _load(gnn_path)
-    row = {
-        "draw": label,
+    base = _load(base_path)
+    mae = float(gnn["test"]["mae"])
+    xgb = float(base["models"]["XGBoost"]["mae"])
+    rf = float(base["models"]["Random forest (500 trees)"]["mae"])
+    split = gnn["data"]["split"]
+    return {
+        "draw": draw,
         "gnn_report": gnn_path,
-        "gnn_mae": float(gnn["test"]["mae"]),
-        "gnn_rmse": float(gnn["test"]["rmse"]),
-        "gnn_r2": float(gnn["test"]["r2"]),
+        "baseline_report": base_path,
+        "n_train": split["n_train"],
+        "n_val": split["n_val"],
+        "n_test": split["n_test"],
+        "test_scaffolds": split["test_scaffolds"],
+        "test_fraction": split["test_fraction"],
+        "gnn_mae": mae,
+        "xgb_mae": xgb,
+        "rf_mae": rf,
+        "gnn_minus_xgb": mae - xgb,
     }
-    if base_path:
-        base = _load(base_path)
-        row["n_test"] = base.get("n_test")
-        row["xgb_mae"] = float(base["models"]["XGBoost"]["mae"])
-        row["rf_mae"] = float(base["models"]["Random forest (500 trees)"]["mae"])
-        row["ridge_mae"] = float(base["models"]["Ridge regression"]["mae"])
-        row["gnn_minus_xgb"] = row["gnn_mae"] - row["xgb_mae"]
-    return row
+
+
+def _mean_ci(x: np.ndarray) -> Dict:
+    n = len(x)
+    m = float(np.mean(x))
+    sd = float(np.std(x, ddof=1))
+    half = float(stats.t.ppf(0.975, n - 1) * sd / math.sqrt(n))
+    chi2 = stats.chi2.ppf([0.025, 0.975], n - 1)
+    return {
+        "n": n,
+        "mean": m,
+        "sd": sd,
+        "mean_ci95": [m - half, m + half],
+        "sd_ci95": [float(math.sqrt((n - 1) * sd**2 / chi2[1])), float(math.sqrt((n - 1) * sd**2 / chi2[0]))],
+        "range": [float(np.min(x)), float(np.max(x))],
+        "observed_range": float(np.max(x) - np.min(x)),
+    }
 
 
 def main() -> None:
-    rows: List[Dict] = [_row(*d) for d in DRAWS]
-    rows.append(_row(*SECOND_INIT))
+    rows: List[Dict] = [_row(d) for d in DRAWS]
 
-    comparable = [r for r in rows if "gnn_minus_xgb" in r]
-    diffs = sorted(r["gnn_minus_xgb"] for r in comparable)
-    maes = sorted(r["gnn_mae"] for r in comparable)
+    gnn = np.array([r["gnn_mae"] for r in rows])
+    gaps = np.array([r["gnn_minus_xgb"] for r in rows])
+
+    legacy_gnn = float(_load(LEGACY_GNN)["test"]["mae"])
+    legacy_xgb = float(_load(LEGACY_BASE)["models"]["XGBoost"]["mae"])
+
+    crossed: List[Dict] = []
+    for d in CROSSED_DRAWS:
+        vals = [rows[d]["gnn_mae"]]
+        for i in CROSSED_INITS:
+            rep = _load(f"reports/draw{d}_init{i}.json")
+            vals.append(float(rep["test"]["mae"]))
+        crossed.append(
+            {
+                "draw": d,
+                "mae_by_init": vals,
+                "mean": float(np.mean(vals)),
+                "sd": float(np.std(vals, ddof=1)),
+                "range": float(max(vals) - min(vals)),
+            }
+        )
+
+    init_sds = np.array([c["sd"] for c in crossed])
+    corpus_100k = _load(CORPUS_100K)
+    corpus_100k_mae = float(corpus_100k["test"]["mae"])
+    corpus_100k_rows = int(corpus_100k["provenance"]["pretrain"]["corpus_rows"])
+
     summary = {
-        "n_draws": len(comparable),
-        "gnn_mae_range": [maes[0], maes[-1]],
-        "gnn_mae_spread": maes[-1] - maes[0],
-        "gnn_minus_xgb_range": [diffs[0], diffs[-1]],
-        "gnn_minus_xgb_abs_max": max(abs(d) for d in diffs),
-        "gnn_better_on_n_draws": sum(1 for d in diffs if d < 0),
-        "xgb_better_on_n_draws": sum(1 for d in diffs if d > 0),
+        "draws": [r["draw"] for r in rows],
+        "gnn": _mean_ci(gnn),
+        "gap_gnn_minus_xgb": _mean_ci(gaps),
+        "gap_sign": {
+            "negative": int(np.sum(gaps < 0)),
+            "positive": int(np.sum(gaps > 0)),
+            "sign_test_p": float(stats.binomtest(int(np.sum(gaps < 0)), len(gaps), 0.5).pvalue),
+        },
+        "legacy": {"gnn_mae": legacy_gnn, "xgb_mae": legacy_xgb, "gap": legacy_gnn - legacy_xgb},
+        "protocol_effect_100k": {
+            "legacy_split_100k": legacy_gnn,
+            "random_draw0_100k": corpus_100k_mae,
+            "delta": legacy_gnn - corpus_100k_mae,
+            "note": "same corpus and recipe; only the split differs",
+        },
+        "corpus_control": {
+            "draw0_15k": rows[0]["gnn_mae"],
+            "draw0_100k": corpus_100k_mae,
+            "delta": corpus_100k_mae - rows[0]["gnn_mae"],
+            "corpus_rows": corpus_100k_rows,
+        },
+        "crossed_seed": {
+            "draws": [c["draw"] for c in crossed],
+            "detail": crossed,
+            "mean_within_draw_sd": float(np.mean(init_sds)),
+            "max_within_draw_sd": float(np.max(init_sds)),
+        },
         "reading": (
-            "Across the four draws the absolute MAE of one unchanged architecture moves by "
-            f"{maes[-1] - maes[0]:.2f} K, while the GNN-XGBoost difference stays within "
-            f"+/-{max(abs(d) for d in diffs):.2f} K and changes sign. No architecture ranking is "
-            "supported at this training-set size; the draw sets the number."
+            f"Ten balanced random draws give {np.mean(gnn):.2f} +/- {np.std(gnn, ddof=1):.2f} K "
+            f"(sd), observed range {np.max(gnn) - np.min(gnn):.2f} K. The GNN-XGBoost gap is "
+            f"{np.mean(gaps):+.2f} +/- {np.std(gaps, ddof=1):.2f} K with a 95% CI that "
+            f"{'includes' if np.mean(gaps) - 1.96 * np.std(gaps, ddof=1) / math.sqrt(len(gaps)) < 0 else 'excludes'} zero. "
+            f"Within-draw init sd is {np.mean(init_sds):.2f} K on the three crossed draws."
         ),
     }
 
@@ -82,15 +148,12 @@ def main() -> None:
     out = Path("reports/split_draws.json")
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
-    print(f"{'draw':34s} {'GNN':>8s} {'XGBoost':>8s} {'RF':>7s} {'GNN-XGB':>8s}")
+    print(f"{'draw':>4s} {'n_test':>6s} {'scaf':>5s} {'GNN':>7s} {'XGB':>7s} {'gap':>7s}")
     for r in rows:
-        if "gnn_minus_xgb" in r:
-            print(
-                f"{r['draw']:34s} {r['gnn_mae']:8.2f} {r['xgb_mae']:8.2f} "
-                f"{r['rf_mae']:7.2f} {r['gnn_minus_xgb']:+8.2f}"
-            )
-        else:
-            print(f"{r['draw']:34s} {r['gnn_mae']:8.2f} {'-':>8s} {'-':>7s} {'-':>8s}")
+        print(
+            f"{r['draw']:4d} {r['n_test']:6d} {r['test_scaffolds']:5d} "
+            f"{r['gnn_mae']:7.2f} {r['xgb_mae']:7.2f} {r['gnn_minus_xgb']:+7.2f}"
+        )
     print()
     print(summary["reading"])
     print(f"\nwrote {out}")

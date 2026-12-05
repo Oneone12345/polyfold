@@ -15,11 +15,15 @@
     "n_train": 5894,
     "n_val": 737,
     "n_test": 736,
+    "order": "legacy",
+    "seed": null,
     "scaffolds": 3110,
     "largest_group": 1005,
     "train_scaffolds": 1637,
     "test_scaffolds": 736,
-    "test_seen_in_train": 0
+    "test_seen_in_train": 0,
+    "test_fraction": 0.0999,
+    "val_fraction": 0.1
   },
   "tg_range_K": [
     134.15,

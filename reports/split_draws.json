@@ -1,150 +1,261 @@
 {
-
   "draws": [
-
     {
-
-      "draw": "legacy (deterministic)",
-
-      "gnn_report": "reports/real_metrics_v05.json",
-
-      "gnn_mae": 33.10168717757515,
-
-      "gnn_rmse": 48.04208035605753,
-
-      "gnn_r2": 0.7204110920614323,
-
-      "n_test": 736,
-
-      "xgb_mae": 35.682167053222656,
-
-      "rf_mae": 37.44347947222912,
-
-      "ridge_mae": 43.16635513305664,
-
-      "gnn_minus_xgb": -2.580479875647505
-
+      "draw": 0,
+      "gnn_report": "reports/draw0.json",
+      "baseline_report": "reports/baseline_draw0.json",
+      "n_train": 5887,
+      "n_val": 741,
+      "n_test": 739,
+      "test_scaffolds": 401,
+      "test_fraction": 0.1003,
+      "gnn_mae": 29.62046508623879,
+      "xgb_mae": 29.789142608642578,
+      "rf_mae": 32.42428476211925,
+      "gnn_minus_xgb": -0.16867752240378664
     },
-
     {
-
-      "draw": "random, split seed 0",
-
-      "gnn_report": "reports/real_metrics_random_s0.json",
-
-      "gnn_mae": 23.204856300732768,
-
-      "gnn_rmse": 34.91158455574067,
-
-      "gnn_r2": 0.8813493285084288,
-
-      "n_test": 705,
-
-      "xgb_mae": 22.876544952392578,
-
-      "rf_mae": 25.773053963094668,
-
-      "ridge_mae": 28.925609588623047,
-
-      "gnn_minus_xgb": 0.3283113483401898
-
+      "draw": 1,
+      "gnn_report": "reports/draw1.json",
+      "baseline_report": "reports/baseline_draw1.json",
+      "n_train": 5893,
+      "n_val": 737,
+      "n_test": 737,
+      "test_scaffolds": 390,
+      "test_fraction": 0.1,
+      "gnn_mae": 28.87356626264761,
+      "xgb_mae": 27.38899040222168,
+      "rf_mae": 30.0153455861236,
+      "gnn_minus_xgb": 1.484575860425931
     },
-
     {
-
-      "draw": "random, split seed 1",
-
-      "gnn_report": "reports/real_metrics_random_split1.json",
-
-      "gnn_mae": 25.25867469538813,
-
-      "gnn_rmse": 36.82696580817753,
-
-      "gnn_r2": 0.8690603336238893,
-
-      "n_test": 736,
-
-      "xgb_mae": 26.038471221923828,
-
-      "rf_mae": 30.922864062942153,
-
-      "ridge_mae": 30.509693145751953,
-
-      "gnn_minus_xgb": -0.7797965265356979
-
+      "draw": 2,
+      "gnn_report": "reports/draw2.json",
+      "baseline_report": "reports/baseline_draw2.json",
+      "n_train": 5886,
+      "n_val": 739,
+      "n_test": 742,
+      "test_scaffolds": 420,
+      "test_fraction": 0.1007,
+      "gnn_mae": 27.266456331731174,
+      "xgb_mae": 26.50065803527832,
+      "rf_mae": 31.336091443297867,
+      "gnn_minus_xgb": 0.7657982964528536
     },
-
     {
-
-      "draw": "random, split seed 2",
-
-      "gnn_report": "reports/real_metrics_random_split2.json",
-
-      "gnn_mae": 30.065072724877332,
-
-      "gnn_rmse": 45.83064219463339,
-
-      "gnn_r2": 0.8175669865001978,
-
-      "n_test": 164,
-
-      "xgb_mae": 31.079723358154297,
-
-      "rf_mae": 33.28815392513769,
-
-      "ridge_mae": 35.63719940185547,
-
-      "gnn_minus_xgb": -1.0146506332769647
-
+      "draw": 3,
+      "gnn_report": "reports/draw3.json",
+      "baseline_report": "reports/baseline_draw3.json",
+      "n_train": 5893,
+      "n_val": 737,
+      "n_test": 737,
+      "test_scaffolds": 428,
+      "test_fraction": 0.1,
+      "gnn_mae": 27.23108426843278,
+      "xgb_mae": 26.66581153869629,
+      "rf_mae": 29.71425399417409,
+      "gnn_minus_xgb": 0.5652727297364919
     },
-
     {
-
-      "draw": "random, split seed 0, init seed 1",
-
-      "gnn_report": "reports/real_metrics_random_s1.json",
-
-      "gnn_mae": 24.889369114652588,
-
-      "gnn_rmse": 35.928960445996076,
-
-      "gnn_r2": 0.8743332504227362
-
+      "draw": 4,
+      "gnn_report": "reports/draw4.json",
+      "baseline_report": "reports/baseline_draw4.json",
+      "n_train": 5893,
+      "n_val": 737,
+      "n_test": 737,
+      "test_scaffolds": 381,
+      "test_fraction": 0.1,
+      "gnn_mae": 26.717450232745193,
+      "xgb_mae": 28.279224395751953,
+      "rf_mae": 33.0769266543283,
+      "gnn_minus_xgb": -1.5617741630067599
+    },
+    {
+      "draw": 5,
+      "gnn_report": "reports/draw5.json",
+      "baseline_report": "reports/baseline_draw5.json",
+      "n_train": 5890,
+      "n_val": 740,
+      "n_test": 737,
+      "test_scaffolds": 370,
+      "test_fraction": 0.1,
+      "gnn_mae": 27.73502036106311,
+      "xgb_mae": 28.903886795043945,
+      "rf_mae": 31.631345034936576,
+      "gnn_minus_xgb": -1.1688664339808348
+    },
+    {
+      "draw": 6,
+      "gnn_report": "reports/draw6.json",
+      "baseline_report": "reports/baseline_draw6.json",
+      "n_train": 5892,
+      "n_val": 737,
+      "n_test": 738,
+      "test_scaffolds": 335,
+      "test_fraction": 0.1002,
+      "gnn_mae": 26.27583651328152,
+      "xgb_mae": 29.01897621154785,
+      "rf_mae": 32.239615910913294,
+      "gnn_minus_xgb": -2.743139698266333
+    },
+    {
+      "draw": 7,
+      "gnn_report": "reports/draw7.json",
+      "baseline_report": "reports/baseline_draw7.json",
+      "n_train": 5893,
+      "n_val": 737,
+      "n_test": 737,
+      "test_scaffolds": 444,
+      "test_fraction": 0.1,
+      "gnn_mae": 27.257473581798042,
+      "xgb_mae": 26.252464294433594,
+      "rf_mae": 29.215193458242332,
+      "gnn_minus_xgb": 1.005009287364448
+    },
+    {
+      "draw": 8,
+      "gnn_report": "reports/draw8.json",
+      "baseline_report": "reports/baseline_draw8.json",
+      "n_train": 5892,
+      "n_val": 738,
+      "n_test": 737,
+      "test_scaffolds": 383,
+      "test_fraction": 0.1,
+      "gnn_mae": 27.317031333643836,
+      "xgb_mae": 27.28942108154297,
+      "rf_mae": 30.5070392734206,
+      "gnn_minus_xgb": 0.027610252100867427
+    },
+    {
+      "draw": 9,
+      "gnn_report": "reports/draw9.json",
+      "baseline_report": "reports/baseline_draw9.json",
+      "n_train": 5891,
+      "n_val": 738,
+      "n_test": 738,
+      "test_scaffolds": 358,
+      "test_fraction": 0.1002,
+      "gnn_mae": 27.389340483709404,
+      "xgb_mae": 27.905162811279297,
+      "rf_mae": 29.07725707524201,
+      "gnn_minus_xgb": -0.515822327569893
     }
-
   ],
-
   "summary": {
-
-    "n_draws": 4,
-
-    "gnn_mae_range": [
-
-      23.204856300732768,
-
-      33.10168717757515
-
+    "draws": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
     ],
-
-    "gnn_mae_spread": 9.896830876842383,
-
-    "gnn_minus_xgb_range": [
-
-      -2.580479875647505,
-
-      0.3283113483401898
-
-    ],
-
-    "gnn_minus_xgb_abs_max": 2.580479875647505,
-
-    "gnn_better_on_n_draws": 3,
-
-    "xgb_better_on_n_draws": 1,
-
-    "reading": "Across the four draws the absolute MAE of one unchanged architecture moves by 9.90 K, while the GNN-XGBoost difference stays within +/-2.58 K and changes sign. No architecture ranking is supported at this training-set size; the draw sets the number."
-
+    "gnn": {
+      "n": 10,
+      "mean": 27.568372445529143,
+      "sd": 0.9851059693666954,
+      "mean_ci95": [
+        26.86367008722975,
+        28.273074803828536
+      ],
+      "sd_ci95": [
+        0.6775905681090146,
+        1.7984194885366545
+      ],
+      "range": [
+        26.27583651328152,
+        29.62046508623879
+      ],
+      "observed_range": 3.344628572957273
+    },
+    "gap_gnn_minus_xgb": {
+      "n": 10,
+      "mean": -0.23100137191470155,
+      "sd": 1.3000796083210318,
+      "mean_ci95": [
+        -1.1610222980387885,
+        0.6990195542093853
+      ],
+      "sd_ci95": [
+        0.8942405261796554,
+        2.373438571036935
+      ],
+      "range": [
+        -2.743139698266333,
+        1.484575860425931
+      ],
+      "observed_range": 4.227715558692264
+    },
+    "gap_sign": {
+      "negative": 5,
+      "positive": 5,
+      "sign_test_p": 1.0
+    },
+    "legacy": {
+      "gnn_mae": 33.10168717757515,
+      "xgb_mae": 35.682167053222656,
+      "gap": -2.580479875647505
+    },
+    "protocol_effect_100k": {
+      "legacy_split_100k": 33.10168717757515,
+      "random_draw0_100k": 29.974599933133877,
+      "delta": 3.127087244441274,
+      "note": "same corpus and recipe; only the split differs"
+    },
+    "corpus_control": {
+      "draw0_15k": 29.62046508623879,
+      "draw0_100k": 29.974599933133877,
+      "delta": 0.3541348468950858,
+      "corpus_rows": 99319
+    },
+    "crossed_seed": {
+      "draws": [
+        0,
+        1,
+        2
+      ],
+      "detail": [
+        {
+          "draw": 0,
+          "mae_by_init": [
+            29.62046508623879,
+            28.083240178047557,
+            27.207963690441577
+          ],
+          "mean": 28.303889651575975,
+          "sd": 1.2212925074719623,
+          "range": 2.4125013957972143
+        },
+        {
+          "draw": 1,
+          "mae_by_init": [
+            28.87356626264761,
+            28.958674470443412,
+            29.26869248533831
+          ],
+          "mean": 29.03364440614311,
+          "sd": 0.20795805204071247,
+          "range": 0.3951262226906991
+        },
+        {
+          "draw": 2,
+          "mae_by_init": [
+            27.266456331731174,
+            27.121036959337097,
+            26.245595548480665
+          ],
+          "mean": 26.877696279849644,
+          "sd": 0.552222961687371,
+          "range": 1.0208607832505088
+        }
+      ],
+      "mean_within_draw_sd": 0.6604911737333485,
+      "max_within_draw_sd": 1.2212925074719623
+    },
+    "reading": "Ten balanced random draws give 27.57 +/- 0.99 K (sd), observed range 3.34 K. The GNN-XGBoost gap is -0.23 +/- 1.30 K with a 95% CI that includes zero. Within-draw init sd is 0.66 K on the three crossed draws."
   }
-
 }
-

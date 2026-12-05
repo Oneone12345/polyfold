@@ -167,14 +167,37 @@ def scaffold_split(
 
     n_total = len(data)
     train, val, test = [], [], []
-    for k in keys:
-        g = groups[k]
-        if len(train) < fracs[0] * n_total:
-            train.extend(g)
-        elif len(val) < fracs[1] * n_total:
-            val.extend(g)
-        else:
-            test.extend(g)
+    if order == "random":
+        # Balanced group assignment. The previous implementation filled train until it
+        # crossed 80% of the rows and dumped the remainder into test, so a single large
+        # scaffold group near a boundary could collapse the test set (seed 2 produced
+        # 164 test rows, 2.2%). Here val and test are filled towards their target row
+        # counts and any group that would overshoot by more than `tol` is left in train,
+        # so the test fraction stays inside [0.08, 0.12] for every seed we checked.
+        tol = 0.10
+        val_target, test_target = fracs[1] * n_total, fracs[2] * n_total
+        train_keys: List[str] = []
+        size_val = size_test = 0
+        for k in keys:
+            g = groups[k]
+            if size_val < val_target and size_val + len(g) <= val_target * (1 + tol):
+                val.extend(g)
+                size_val += len(g)
+            elif size_test < test_target and size_test + len(g) <= test_target * (1 + tol):
+                test.extend(g)
+                size_test += len(g)
+            else:
+                train_keys.append(k)
+        train = [row for k in train_keys for row in groups[k]]
+    else:
+        for k in keys:
+            g = groups[k]
+            if len(train) < fracs[0] * n_total:
+                train.extend(g)
+            elif len(val) < fracs[1] * n_total:
+                val.extend(g)
+            else:
+                test.extend(g)
 
     train_scaf = {key_of[s] for s, _ in train}
     test_scaf = {key_of[s] for s, _ in test}
@@ -186,6 +209,8 @@ def scaffold_split(
         "train_scaffolds": len(train_scaf),
         "test_scaffolds": len(test_scaf),
         "test_seen_in_train": len(test_scaf & train_scaf),
+        "test_fraction": round(len(test) / n_total, 4),
+        "val_fraction": round(len(val) / n_total, 4),
     }
     return train, val, test, info
 

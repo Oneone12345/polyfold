@@ -1,0 +1,37 @@
+{
+  "baseline_median_mae": 93.61166381835938,
+  "models": {
+    "Ridge regression": {
+      "mae": 33.190155029296875,
+      "rmse": 42.75032424926758,
+      "r2": 0.8110894920077963
+    },
+    "Random forest (500 trees)": {
+      "mae": 30.5070392734206,
+      "rmse": 41.281885663368485,
+      "r2": 0.823844445702599
+    },
+    "XGBoost": {
+      "mae": 27.28942108154297,
+      "rmse": 37.23219680786133,
+      "r2": 0.8567104244299202
+    }
+  },
+  "gnn_mae": 27.317031333643836,
+  "gnn_report": "reports/draw8.json",
+  "gnn_vs_best_pct": 0.10117566077479544,
+  "best_baseline": "XGBoost",
+  "split": {
+    "order": "random",
+    "seed": 8,
+    "scaffolds": 3110,
+    "largest_group": 1005,
+    "train_scaffolds": 2333,
+    "test_scaffolds": 383,
+    "test_seen_in_train": 0,
+    "test_fraction": 0.1,
+    "val_fraction": 0.1002
+  },
+  "n_train": 5892,
+  "n_test": 737
+}

@@ -94,7 +94,7 @@ def main() -> None:
     ap.add_argument(
         "--model",
         type=str,
-        default=os.path.join("checkpoints", "model_v04.pt"),
+        default=os.path.join("checkpoints", "model_v05.pt"),
         help="headline checkpoint; a fresh clone has no checkpoints - run scripts.reproduce "
         "and pass --model checkpoints/model_reproduced.pt",
     )

@@ -81,13 +81,19 @@ def main() -> None:
     ap.add_argument(
         "--gnn-report",
         type=str,
-        default="reports/real_metrics_v04.json",
+        default="reports/real_metrics_v05.json",
         help="the headline model's report; pass another file to compare against a different run",
     )
     ap.add_argument(
         "--split", type=str, default=DEFAULT_SPLIT_ORDER, choices=["legacy", "random"]
     )
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument(
+        "--n-jobs",
+        type=int,
+        default=(1 if os.name == "nt" else -1),
+        help="threads for the random forest and xgboost; 1 avoids joblib IPC failures in sandboxes",
+    )
     ap.add_argument("--out", type=str, default="reports/baseline_classic.json")
     args = ap.parse_args()
 
@@ -106,7 +112,7 @@ def main() -> None:
     models = {
         "Ridge regression": Ridge(alpha=10.0),
         "Random forest (500 trees)": RandomForestRegressor(
-            n_estimators=500, n_jobs=-1, random_state=0
+            n_estimators=500, n_jobs=args.n_jobs, random_state=0
         ),
         "XGBoost": XGBRegressor(
             n_estimators=800,
@@ -114,7 +120,7 @@ def main() -> None:
             learning_rate=0.05,
             subsample=0.8,
             colsample_bytree=0.6,
-            n_jobs=-1,
+            n_jobs=args.n_jobs,
             random_state=0,
             verbosity=0,
         ),

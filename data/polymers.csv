@@ -1,0 +1,9 @@
+smiles,n
+*CC*,100
+*CC(C)*,100
+*CC(c1ccccc1)*,100
+*CC(Cl)*,100
+*COC*,100
+*CC(F)(F)*,100
+*CC(C)(C(=O)OC)*,100
+*NCCCCCC(=O)*,100

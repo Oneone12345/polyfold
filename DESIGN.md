@@ -645,11 +645,13 @@ random split gives 5,894 / 768 / 705 with a test median of 458.2 K, i.e. materia
 ### 14.2 The 116 K median baseline measures distribution shift, not model skill
 
 Predicting the training median (386 K) on a test set whose median is 493 K yields 115.99 K, and any model
-beats it. The only fair comparison is XGBoost on the same split: **-8.3%**.
+beats it. The only fair comparison is XGBoost on the same split: **-6.8%** (33.10 vs 35.50 K).
 
-That -8.3% should not be stated as a stable lead either: the v0.4 test MAE bootstrap 95% CI is
-**[30.30, 35.37]**, whose upper bound touches XGBoost's 35.68. The correct wording is "marginally better
-than XGBoost". The README now says that.
+That lead should not be stated as stable either: the v0.5 test MAE bootstrap 95% CI is
+**[30.65, 35.67]**, whose upper bound touches XGBoost. The correct wording is "marginally better than
+XGBoost", and from v0.10 the row that matters is the ten-draw comparison in section 15, where the gap
+confidence interval covers zero. The earlier -8.3% was the artefact of quoting the test-selected v0.4
+configuration (32.72 K); it is withdrawn.
 
 ### 14.3 The conformal conclusion was over-attributed
 
@@ -665,7 +667,9 @@ See section 10. Restated as composition-first, sequence second, ratio ~4:1.
 
 - `baseline.py` hard-coded the GNN MAE (32.72); it now reads `reports/real_metrics*.json` and skips the
   comparison if absent.
-- `predict.py` defaulted to a checkpoint that `reproduce.py` never produces; now `checkpoints/model.pt`.
+- `predict.py` defaulted to a checkpoint that `reproduce.py` never produces; it now points at
+  `checkpoints/model_v05.pt`, the validation-selected model (v0.10 corrected this from `model.pt`, which
+  no longer existed, and then from `model_v04.pt`, which was selected on test).
 - `train.py`, `ablate.py` and `reports/` were missing from the repository; now included.
 - `scaffold_split(seed=...)` ignored `seed`; now honoured in random mode.
 - `realdata.py` recomputed the Murcko key per row and carried dead code; both removed.
@@ -699,6 +703,11 @@ winner. With the seed spread of section 12.1 (sd 1.10 K at 14.9k, 0.68 K at 100k
 resolvable by this design either.
 
 ### 14.8 The recommended protocol moves the number by 10 K, and so does the draw (v0.8.0, extended)
+
+> **Superseded by section 15 (v0.10.0).** The splitter used for the numbers below was repaired after
+> this section was written: it filled the test set greedily and produced one 164-row test set, and the
+> 23.20 K row is a draw from that pre-repair partition. The rows are kept as a record of what was
+> withdrawn, not as results. Use section 15 for the current numbers.
 
 Section 14.1 admits the archived split is deterministic and puts the two largest scaffold groups in
 training. Running the recommended ordering (`--split random --split-seed 0`, split held fixed across
@@ -753,7 +762,83 @@ again, and is documented as legacy only.
 
 ---
 
-## 15. What this project is not
+## 15. v0.10.0: the split repair and what the ten draws actually say
+
+Section 14.8 is superseded by this section. An external review of v0.9.0 (2026-12-06) found that the
+random-split numbers in it were produced by a broken splitter; fixing the splitter changed the headline,
+so this section replaces rather than extends those claims. The review, the confirmations and the two
+places where the review itself was wrong are recorded in `docs/audit_v0.10.md`.
+
+### 15.1 The defect
+
+`scaffold_split(order="random")` walked the shuffled scaffold groups and appended whole groups to the test
+set until the row count passed the target, with no tolerance band and no re-draw. One large group could
+therefore overshoot the budget and leave a test set far below 10%: split seed 2 produced **164 rows
+(2.2%)** instead of ~737. The other two draws landed near 10% but on partitions nobody had checked for
+composition.
+
+The repair packs whole groups towards the target with a 10% band: fill validation to `target * (1 +/- tol)`
+first, then test, and leave every group that does not fit in training. Measured over seeds 0-9: test
+fractions 0.100-0.101, test rows 737-742, test scaffolds 335-444, zero scaffold overlap. The legacy branch
+is deliberately untouched, so every artifact from v0.5 onward still reproduces bit-for-bit.
+
+### 15.2 The replication design
+
+Three variance components were separated instead of being bundled into one "split effect":
+
+| Component | Design | Result |
+|---|---|---|
+| Draw | 10 balanced draws, same recipe, init seed 0 | 27.57 +/- 0.99 K (sd), range 26.28-29.62 K |
+| Initialisation inside a draw | 3 draws x 3 init seeds | within-draw sd 0.21-1.22 K, mean 0.66 K |
+| Protocol | legacy 33.10 K vs draw 0 at the same 100k corpus | 3.13 K |
+| Corpus | draw 0 at 14.9k vs 100k | +0.35 K |
+| Architecture | GNN vs XGBoost, same 10 draws | -0.23 +/- 1.30 K, CI [-1.16, +0.70] |
+
+`scripts/run_draws.py` regenerates all 27 runs (resumable, `--workers N` for parallel training);
+`scripts/split_draws.py` aggregates them into `reports/split_draws.json`; `scripts/make_tables.py` writes
+the table in `README.md` from the reports, so the numbers cannot be transcribed by hand.
+
+### 15.3 What this corrects
+
+1. The v0.9 claim that "the split draw is as large as the protocol" (9.9 K) is **withdrawn**. It compared
+   a legacy-split 100k run with a random-split 14.9k run, and the random split was the broken one. At
+   fixed corpus and recipe: protocol 3.1 K, draw sd 1.0 K.
+2. "The sample of draws spans ~10 K" is **withdrawn**. Ten balanced draws span 3.3 K and their sd is 1.0 K;
+   the wider figure came from mixing protocols.
+3. The claim that the draw matters more than the initialisation is **not supported**: within-draw init sd
+   (mean 0.66 K) is of the same order as between-draw sd (0.99 K). Both are ~1 K and neither dominates.
+4. The 2.58 K gap to XGBoost is **2.40 K**; over ten draws the gap is -0.23 K, i.e. the architecture
+   comparison is unresolved in either direction, with the tree ahead in exactly half the draws.
+
+### 15.4 A result that became cleaner
+
+Conformal coverage under the legacy hold-out is 87.6% at the 95% level. On the ten balanced draws it is
+**0.936-0.973** (68% level: 0.62-0.73), i.e. near nominal to slightly conservative. The under-coverage
+that earlier versions discussed is a property of that particular deterministic hold-out, not of the
+procedure, and now there is a measurement rather than an argument. It also means the "coverage inverts
+with accuracy" sentence from v0.9 was doubly wrong: it was backwards on the two legacy configurations
+(v0.4 beat v0.5 on both axes) and it generalised from n = 2.
+
+### 15.5 The error hierarchy this leaves
+
+Ordered by size, which is the only ordering that matters for a reader deciding what to fix:
+
+| Source | Size | Can it be reduced here? |
+|---|---|---|
+| Label noise in the source table | median 23 K within near-duplicate clusters (upper bound) | No: needs molecular weight and provenance, which the table lacks |
+| Split protocol | 3.1 K | Yes, at the cost of re-deriving every archived number |
+| Draw | 1.0 K (sd) | Only by averaging draws, which nobody reports |
+| Initialisation | 0.66 K (sd) | Yes, by fixed seeds, which this repository does |
+| Architecture (GNN vs tree) | 0.23 K, CI covering zero | Not measurable on this table |
+
+The honest summary of the project after this round: on a 7,367-row literature compilation whose
+near-duplicate labels differ by tens of kelvin, a 157k-parameter GNN, a gradient-boosted tree and a random
+forest all land within ~2 K of each other, and the protocol choice moves the number by half as much as the
+label noise. That is a negative result about the benchmark as much as about the model.
+
+---
+
+## 16. What this project is not
 
 It is not a new architecture and not a state-of-the-art model. It is a reproducible Tg baseline plus six
 negative results, and the negative results are the contribution. Every number in this document can be
@@ -761,7 +846,7 @@ regenerated by the scripts in `scripts/` and `polyfold/`; where that is not true
 
 ---
 
-## 16. References and position against prior work
+## 17. References and position against prior work
 
 Fields checked against Crossref on 2026-12-05. The README carries the same list with the inline citations.
 

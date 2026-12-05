@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "polyfold"
-version = "0.9.0"
-description = "A negative-results study of whether AlphaFold2 methodology transfers to polymer property prediction"
+version = "0.10.0"
+description = "A reproducible polymer Tg baseline under two split protocols, and a ten-draw replication showing label noise dominates model choice"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
