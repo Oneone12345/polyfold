@@ -6,7 +6,8 @@
 
 Archived on Zenodo. The concept DOI [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457)
 always resolves to the latest archived release, so cite that one; per-version DOIs are listed under
-[Releases](https://github.com/Oneone12345/polyfold/releases) (v0.7.0 is
+[Releases](https://github.com/Oneone12345/polyfold/releases) (v0.8.0, the version this file describes,
+is [10.5281/zenodo.24865519](https://doi.org/10.5281/zenodo.24865519); v0.7.0 is
 [10.5281/zenodo.24864119](https://doi.org/10.5281/zenodo.24864119)). The 2026-12-05 audit corrections
 are in v0.6.0 onward, the two-protocol results in v0.8.0, and both are documented in
 [docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
