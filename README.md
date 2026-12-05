@@ -5,14 +5,41 @@
 **A negative-results-driven study of whether AlphaFold2's methodology transfers to polymers.**
 
 Archived release v0.5.0: this version [10.5281/zenodo.24860458](https://doi.org/10.5281/zenodo.24860458);
-all versions [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457).
+all versions [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457). **The 2026-12-05
+corrections described below are not in the v0.5.0 archive**; they will be released as v0.6.0.
 
-What this repository contains: a reproducible glass-transition-temperature baseline, five negative
-results, and an evaluation protocol strict enough to contradict its own headline numbers.
+What this repository contains: a reproducible glass-transition-temperature baseline, two solid negative
+results and one downgraded diagnosis, and an evaluation protocol strict enough to contradict its own
+headline numbers.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
 > (message passing, conditioning vectors, Gaussian NLL, conformal prediction). The contribution is the
 > experimental design and the negative results.
+
+---
+
+## Where this sits in the literature
+
+Two works should be read before anything here is read as new.
+
+- **PolyMetriX** (Kunchapu & Jablonka, *npj Comput. Mater.* 2025, DOI 10.1038/s41524-025-01823-y) built
+  and curated the 7,367-row Tg set used here, and documents both the median-of-sources deduplication and
+  the irreducible label noise that survives it.
+- **Han et al.**, *Polymers* 2026, 18(19), 2445, DOI 10.3390/polym18192445, compares random, scaffold,
+  curator-class and property-range holdouts on the same 7,367 rows. A histogram gradient booster reaches
+  **28.5 K MAE** on their scaffold holdout, and their split-conformal coverage falls from 0.899 (random)
+  to 0.683 / 0.214 (class / property holdout).
+
+Three consequences are accepted rather than argued away:
+
+1. **32.72 K is not the best number on this dataset.** It is this implementation's number under this
+   protocol. A tree model with better features is 4 K better at the same kind of holdout.
+2. Three findings below (scaffold holdout being much harder than random, conformal coverage degrading
+   under shift, similarity being a weak error predictor) are **replications** of Han et al., not
+   discoveries. The pretraining-scaling result, the composition-versus-sequence decomposition and the
+   end-to-end reproducible pipeline are what this repository adds.
+3. The two protocols are **not numerically comparable**: different scaffold grouping, features and model
+   families. No table below should be placed next to their 28.5 K without that caveat.
 
 ---
 
@@ -26,8 +53,11 @@ results, and an evaluation protocol strict enough to contradict its own headline
 | **XGBoost (2,058 features)** | **35.68 K** | 49.45 K | 0.7038 |
 | **PolyFold GNN (157k parameters)** | **32.72 K** | **47.66 K** | **0.7249** |
 
-The GNN's bootstrap 95% CI is **[30.30, 35.37]**, whose upper bound touches XGBoost's 35.68 K. The honest
-statement is therefore **marginally better than XGBoost (-8.3%)**, not a stable lead. The 115.99 K median
+The GNN's bootstrap 95% CI is **[30.32, 35.35]** (10,000 resamples over test rows,
+`scripts/bootstrap_ci.py` -> `reports/bootstrap_ci.json`), whose upper bound touches XGBoost's 35.68 K.
+Re-running the tree baselines on 2026-12-05 gives **35.50 K** for XGBoost, so the gap is **-7.8% to
+-8.3% depending on the xgboost build** (histogram binning moves it by 0.2 K). The honest statement is
+**marginally better than XGBoost**, not a stable lead. The 115.99 K median
 baseline is not a fair reference either: it measures the 106.5 K gap between the train and test Tg
 medians, which any model beats.
 
@@ -35,7 +65,13 @@ High-temperature region (Tg > 550 K): 41.44 K, versus 48.21 K for the v0.3 basel
 
 ---
 
-## Five negative results (the main output)
+## Five attempted negative results: two solid, one downgraded, two sanity checks
+
+The rating matters more than the count. Result 4 (pretraining scaling) and result 5 (no molecular weight
+in accessible data) survive scrutiny. Result 3 was an observation that turned out to be a split artefact
+and is reported as such. Results 1 and 2 come from synthetic data whose labels are a formula, so they are
+pipeline checks. Presenting all five as equal weight would be exactly the inflation this repository is
+criticising.
 
 ### 1. AlphaFold2's recycling does nothing for polymers (+0.1%)
 
@@ -53,9 +89,11 @@ and no homologue database. This is not "a bit worse"; the entire information cha
 
 ### 3. Conformal coverage does not hold under scaffold extrapolation - but the cause is the split
 
-Nominal 95% -> actual 92.0%. Three schemes were tried:
+Nominal 95% -> actual 92.0% on the headline model (v0.4, single global quantile). The three-way comparison
+below, however, was archived on the **v0.3 model (34.80 K)** in `reports/calibration_binned.json` and
+`reports/ood_calibration.json`; the v0.4 coverage figures are in `reports/real_metrics_v04.json`.
 
-| Calibration | 68% coverage | 95% coverage | 95% width |
+| Calibration (v0.3 model) | 68% coverage | 95% coverage | 95% width |
 |---|---|---|---|
 | single global quantile | 61.0% | 92.5% | 86.6 K |
 | binned by predicted value | 58.8% | 91.2% | 81.2 K |
@@ -137,6 +175,11 @@ python -m scripts.reproduce --fast
 python -m scripts.reproduce --split random
 ```
 
+`reproduce` writes `checkpoints/model_reproduced.pt` and `reports/*_reproduced.json`, so the archived
+artifacts are never overwritten by a re-run. On Windows, if the tree baselines abort with an access
+violation (`0xC0000005`), the OpenMP runtimes of numpy / scikit-learn / xgboost are colliding: set
+`OMP_NUM_THREADS=2` first. It does not change the numbers.
+
 Single-molecule inference:
 
 ```bash
@@ -144,12 +187,13 @@ python -m polyfold.predict --smiles "*CC(c1ccccc1)*"          # polystyrene
 python -m polyfold.predict --smiles "*CC(c1ccccc1)*" --n 30   # degree of polymerisation 30
 ```
 
-Output:
+Output (regenerated 2026-12-05 with `checkpoints/model_v04.pt`; the previous block in this README was
+produced with an older calibration file and could not be reproduced):
 
 ```
 repeat unit: *CC(c1ccccc1)*   degree of polymerisation: not provided (normal for real data)
-  Tg   =   376.5 K ( 103.3 C)   sigma_raw=12.8 -> sigma_cal=17.4
-         68%: [359, 394]   95%: [342, 411]
+  Tg   =   376.5 K ( 103.3 C)   sigma_raw=16.8 -> sigma_cal=27.4
+         68%: [349, 404]   95%: [306, 447]
 ```
 
 **Read 103.3 C as an in-distribution check, not a generalisation result.** All 703 training rows sharing
@@ -178,8 +222,10 @@ polyfold/
   ablate.py            synthetic-data ablation (pipeline sanity check only)
 
 scripts/
-  reproduce.py         one-command reproduction with SHA-256 verification
+  reproduce.py         one-command reproduction with SHA-256 verification (writes *_reproduced artifacts)
   seq_variance.py      variance decomposition of the copolymer DFT table
+  bootstrap_ci.py      bootstrap CI for test MAE (source of the interval quoted above)
+  verify_artifacts.py  re-derives every archived metric from its checkpoint and fails on any drift
 
 docs/
   sequence_effect_variance.md    what the +233% actually measures
@@ -205,17 +251,24 @@ used for the reported numbers; details in [data/README.md](data/README.md).
 
 If you use this data, cite the original works:
 
-- PolyMetriX, *npj Comput. Mater.* 2025
-- PI1M, *Chem. Mater.* 2021
-- Fox-Flory constants from *Polym. Chem.* 2026 educational review, Fig. 7
+- Kunchapu, S.; Jablonka, K. M. PolyMetriX: an ecosystem for digital polymer chemistry. *npj Comput.
+  Mater.* **2025**. DOI [10.1038/s41524-025-01823-y](https://doi.org/10.1038/s41524-025-01823-y). The
+  curated Tg table is distributed under **CC-BY-4.0** (code under MIT); this repository redistributes
+  none of it and downloads it at run time.
+- Ma, R.; Luo, T. PI1M: a benchmark database for polymer informatics. *J. Chem. Inf. Model.* **2020**,
+  60, 4684-4690. DOI [10.1021/acs.jcim.0c00726](https://doi.org/10.1021/acs.jcim.0c00726). Code MIT.
+- Fox-Flory constants: *Polym. Chem.* **2026**, 17(38), 4135, Fig. 7 (poly(Sty), poly(MMA), poly(tBA));
+  the PVAc and PLLA constants are lower-confidence secondary values and are used only as a weak
+  regulariser.
 
 ---
 
 ## Limitations (stated up front, not buried)
 
 1. **No new method.** The architecture is a standard GNN; the contribution is experimental design.
-2. **The numbers are not comparable to the literature.** 32.72 K is scaffold extrapolation; published
-   25-31 K results are mostly random splits.
+2. **The numbers are not comparable to the literature.** 32.72 K is scaffold extrapolation on a
+   deterministic split; most older 25-31 K results are random splits. The one directly comparable number,
+   from Han et al. (2026) on the same records, is 28.5 K for a tree model, i.e. better than this model.
 3. **The archived numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic polymers
    and all 703 rows of the benzene scaffold into training, so the test set contains no acyclic-backbone
    polymer, and train/test Tg medians differ by 106.5 K. `--split random` is the correct protocol; it
@@ -226,6 +279,16 @@ If you use this data, cite the original works:
 6. **Single-seed experiments.** Differences of 0.3 K should be read as noise.
 7. **The physical prior is an expressiveness patch, not a knowledge source.** Its Fox-Flory recovery is a
    memory check on five polymers whose curves were fed in during training.
+8. **The headline configuration was chosen on the test set.** Three configs were tried; v0.4 has the best
+   test MAE (32.72) but v0.5 has the better validation MAE (28.64 vs 30.54). Selecting on validation would
+   have picked the worse model, so 32.72 carries a selection optimism of roughly 0.2-0.4 K.
+9. **"duplicates: 0" means exact-SMILES duplicates only.** Re-normalising by the H-capped InChIKey skeleton
+   shows 116 clusters / 264 rows that are the same polymer written differently, with a median within-cluster
+   Tg spread of 24 K. The label noise floor is therefore tens of kelvin, not zero, which is consistent with
+   PolyMetriX's own analysis of the same table.
+10. **Archived JSON artifacts are not byte-identical to their producing run.** Non-ASCII keys were
+    translated to English on 2026-12-05; no numeric value changed, and `scripts/verify_artifacts.py`
+    re-derives every reported metric from its checkpoint to prove it (5/5 checkpoints reproduce exactly).
 
 A full list of corrected claims and fixed defects is in [DESIGN.md section 14](DESIGN.md).
 
