@@ -1,10 +1,11 @@
-"""自监督预训练：用 99.6 万条无标签聚合物 SMILES 学结构表示。
+"""Self-supervised pretraining on 995,799 unlabelled polymer SMILES.
 
-任务是最朴素的掩码原子预测：随机遮住 15% 的原子，让模型从邻居推断它是什么元素。
-不预测键、不做对比学习——先回答一个更基础的问题：**这批语料到底有没有用？**
+The task is deliberately the simplest one available: mask 15% of atoms and let the
+model infer the element from its neighbours. No bond prediction, no contrastive
+learning. First answer a more basic question: **is this corpus useful at all?**
 
-验证方式不是看预训练 loss 降了多少，而是看它能不能让下游 Tg 任务在
-「骨架外推」这个更难考的卷子上少错几 K。
+It is not judged by how far the pretraining loss drops, but by whether it saves a
+few K on the harder downstream exam: scaffold hold-out Tg prediction.
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def load_corpus(path: str, limit: int, seed: int = 0) -> List:
             graphs.append(molecule_graph(s))
         except Exception:
             bad += 1
-    print(f"  语料加载：{len(graphs)} 条可用，{bad} 条解析失败")
+    print(f"  corpus loaded: {len(graphs)} usable, {bad} unparsable")
     return graphs
 
 
@@ -57,8 +58,12 @@ def collate_graphs(graphs: List) -> Dict[str, torch.Tensor]:
         ets.append(et)
         batch.append(torch.full((x.size(0),), bi, dtype=torch.long))
         off += x.size(0)
-    return {"x": torch.cat(xs), "edge_index": torch.cat(eis, dim=1),
-            "edge_type": torch.cat(ets), "batch": torch.cat(batch)}
+    return {
+        "x": torch.cat(xs),
+        "edge_index": torch.cat(eis, dim=1),
+        "edge_type": torch.cat(ets),
+        "batch": torch.cat(batch),
+    }
 
 
 class MaskedAtomModel(nn.Module):
@@ -78,7 +83,7 @@ class MaskedAtomModel(nn.Module):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Masked-atom pretraining on unlabelled polymers.")
     ap.add_argument("--rows", type=int, default=30000)
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--batch", type=int, default=64)
@@ -90,10 +95,10 @@ def main() -> None:
     args = ap.parse_args()
 
     if not HAS_RDKIT:
-        raise SystemExit("需要 RDKit")
+        raise SystemExit("RDKit is required")
 
     t0 = time.time()
-    print(f"从 {os.path.basename(args.corpus)} 抽取 {args.rows} 条")
+    print(f"sampling {args.rows} rows from {os.path.basename(args.corpus)}")
     graphs = load_corpus(args.corpus, args.rows)
     model = MaskedAtomModel(args.hidden, args.layers)
     n_par = sum(p.numel() for p in model.backbone.parameters())
@@ -101,6 +106,7 @@ def main() -> None:
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(args.epochs, 1))
     n_elem = len(ELEMENTS)
 
+    tot, cnt, acc = 0.0, 0.0, 0.0
     for ep in range(1, args.epochs + 1):
         model.train()
         idx = np.random.permutation(len(graphs))
@@ -125,19 +131,37 @@ def main() -> None:
             cnt += int(mask.sum())
             acc += int((logits.argmax(-1) == target[mask]).sum())
         sched.step()
-        print(f"  epoch {ep}  loss {tot/max(cnt,1):.4f}  元素预测准确率 {acc/max(cnt,1)*100:.1f}%")
+        print(
+            f"  epoch {ep}  loss {tot/max(cnt,1):.4f}  element accuracy {acc/max(cnt,1)*100:.1f}%"
+        )
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    enc = {k.replace("backbone.", "", 1): v for k, v in model.state_dict().items()
-           if k.startswith(("backbone.embed", "backbone.bond_embed", "backbone.blocks"))}
-    torch.save({"encoder": enc, "config": {"hidden": args.hidden, "layers": args.layers},
-                "corpus_rows": len(graphs), "epochs": args.epochs}, args.out)
-    meta = {"rows": len(graphs), "epochs": args.epochs, "n_params_encoder": n_par,
-            "final_loss": tot / max(cnt, 1), "final_acc": acc / max(cnt, 1),
-            "time_sec": round(time.time() - t0, 1)}
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    enc = {
+        k.replace("backbone.", "", 1): v
+        for k, v in model.state_dict().items()
+        if k.startswith(("backbone.embed", "backbone.bond_embed", "backbone.blocks"))
+    }
+    torch.save(
+        {
+            "encoder": enc,
+            "config": {"hidden": args.hidden, "layers": args.layers},
+            "corpus_rows": len(graphs),
+            "epochs": args.epochs,
+        },
+        args.out,
+    )
+    meta = {
+        "rows": len(graphs),
+        "epochs": args.epochs,
+        "n_params_encoder": n_par,
+        "final_loss": tot / max(cnt, 1),
+        "final_acc": acc / max(cnt, 1),
+        "time_sec": round(time.time() - t0, 1),
+    }
+    os.makedirs("reports", exist_ok=True)
     with open("reports/pretrain.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
-    print(f"\n编码器已保存到 {args.out}（{n_par} 参数），用时 {meta['time_sec']}s")
+    print(f"\nencoder saved to {args.out} ({n_par} parameters), elapsed {meta['time_sec']}s")
 
 
 if __name__ == "__main__":
