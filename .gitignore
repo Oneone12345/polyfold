@@ -5,8 +5,12 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 
-# Data is not committed (~70 MB); scripts/reproduce.py downloads and verifies it
-data/raw/*.csv
+# Third-party data. The Tg table (0.53 MB) and the copolymer table (6.47 MB) are
+# committed on purpose: they carry the headline claims, they are CC-BY-4.0, and
+# the attribution lives in data/ATTRIBUTION.md. The 62.8 MB PI1M corpus and the
+# derived legacy slice are downloaded by scripts/reproduce.py instead.
+data/raw/PI1M_v2.csv
+data/raw/polybench_legacy_train.csv
 data/raw/*.sdf
 
 # Weights and intermediate artifacts
