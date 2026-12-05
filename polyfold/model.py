@@ -1,9 +1,13 @@
-"""PolyFold 主模型。
+"""The PolyFold model.
 
-对应 AlphaFold2 的三个方法论要点，而不是照搬它的模块：
-1. 显式编码对称性 —— 聚合物的对称性是沿链的周期性，用「端口闭环 + 跨单元假想键」表达。
-2. 迭代精修（recycling）—— 隐表征 + 上一轮预测回灌，多轮细化。
-3. 自带置信度 —— 每个性质同时输出均值与方差，用高斯负对数似然训练。
+Three AlphaFold2 methodological ideas, not its modules:
+
+1. Explicit symmetry encoding. The symmetry of a polymer is translational along
+   the chain, expressed here as a closed port cycle plus a fictitious inter-unit bond.
+2. Iterative refinement (recycling): the latent representation is re-used and the
+   previous round's prediction is fed back.
+3. Built-in confidence: every property is emitted as mean and variance, trained
+   with a Gaussian negative log-likelihood.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ def segment_max(x: torch.Tensor, batch: torch.Tensor, size: int) -> torch.Tensor
 
 
 class MPBlock(nn.Module):
-    """一层消息传递：先聚合邻居，再用 GRU 门控更新。"""
+    """One message-passing layer: aggregate neighbours, then GRU-gated update."""
 
     def __init__(self, hidden: int, bond_dim: int = BOND_DIM):
         super().__init__()
@@ -44,7 +48,9 @@ class MPBlock(nn.Module):
         self.gru = nn.GRUCell(hidden, hidden)
         self.norm = nn.LayerNorm(hidden)
 
-    def forward(self, h: torch.Tensor, edge_index: torch.Tensor, edge_emb: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, h: torch.Tensor, edge_index: torch.Tensor, edge_emb: torch.Tensor
+    ) -> torch.Tensor:
         src, dst = edge_index[0], edge_index[1]
         m = self.msg(torch.cat([h[src], h[dst], edge_emb], dim=-1))
         agg = h.new_zeros(h.size(0), h.size(1)).index_add_(0, dst, m)
@@ -87,10 +93,12 @@ class PolyFold(nn.Module):
         e = self.bond_embed(edge_type)
         for block in self.blocks:
             h = block(h, edge_index, e)
+        # sum / mean / max pooling concatenated, then conditioned
         pooled = torch.cat(
             [
                 segment_sum(h, batch["batch"], n_graph),
-                segment_sum(h, batch["batch"], n_graph) / torch.clamp(
+                segment_sum(h, batch["batch"], n_graph)
+                / torch.clamp(
                     segment_sum(torch.ones_like(h[..., :1]), batch["batch"], n_graph), min=1.0
                 ),
                 segment_max(h, batch["batch"], n_graph),

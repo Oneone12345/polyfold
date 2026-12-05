@@ -1,7 +1,8 @@
-"""置信度校准：把过度自信的 σ 拉回名义覆盖率。
+"""Confidence calibration: pull an over-confident sigma back to nominal coverage.
 
-用分裂 conformal 的思路：在留出的校准集上统计标准化残差 r=|y-μ|/σ 的分位数，
-得到缩放因子 q，使 μ±q·σ 的覆盖率在统计上等于名义水平。
+Split-conformal style: on a held-out calibration set, take the quantile of the
+standardised residual r = |y - mu| / sigma. The resulting scale factor q makes
+``mu +/- q * sigma`` cover the nominal fraction in finite samples.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ def conformal_quantile(y: np.ndarray, mu: np.ndarray, sigma: np.ndarray, level: 
     n = len(r)
     if n == 0:
         return 1.0
+    # finite-sample correction: ceil((n + 1) * level) / n, capped at 1
     q_level = min(1.0, np.ceil((n + 1) * level) / n)
     return float(np.quantile(r, q_level, method="higher"))
 
@@ -32,5 +34,8 @@ def calibrate_all(
 ) -> Dict[str, Dict[str, float]]:
     out: Dict[str, Dict[str, float]] = {}
     for task in y:
-        out[task] = {f"q{int(round(l * 100))}": conformal_quantile(y[task], mu[task], sigma[task], l) for l in levels}
+        out[task] = {
+            f"q{int(round(l * 100))}": conformal_quantile(y[task], mu[task], sigma[task], l)
+            for l in levels
+        }
     return out

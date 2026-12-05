@@ -1,9 +1,13 @@
-"""数据层：周期图批处理 + 合成聚合物数据生成器。
+"""Data layer: batching of periodic graphs and the synthetic polymer generator.
 
-合成数据的物理依据（仅用于验证管线，不是真实数据）：
-1. Fox–Flory 方程：Tg(n) = Tg_inf - K/n。
-2. 加和性：芳环提高刚性、极性基团引入氢键/偶极、长侧基增加自由体积。
-3. 侧基非单调：短侧基限制主链旋转（升 Tg），长侧基内增塑（降 Tg）。
+The synthetic labels exist only to test the pipeline end to end; they are not data.
+Their physical rationale:
+
+1. Fox-Flory: Tg(n) = Tg_inf - K/n.
+2. Additivity: aromatic rings stiffen the chain, polar groups add hydrogen bonds
+   and dipoles, long side chains add free volume.
+3. Non-monotonic side chains: short side chains hinder backbone rotation (Tg up),
+   long ones act as internal plasticiser (Tg down).
 """
 
 from __future__ import annotations
@@ -16,7 +20,8 @@ import torch
 
 from .chem import AtomSpec, Graph, build_graph
 
-COND_DIM = 4  # log10(n) 归一化、n 归一化、1/n、是否有聚合度
+# log10(n) normalised, n normalised, 1/n, and an availability flag
+COND_DIM = 4
 
 
 @dataclass
@@ -28,10 +33,13 @@ class Sample:
 
     @property
     def cond(self) -> torch.Tensor:
-        if self.n is None:  # 真实数据常常没有分子量，用掩码而不是假值
+        if self.n is None:  # real data usually has no molecular weight: mask, do not invent
             return torch.tensor([0.0, 0.0, 0.0, 0.0], dtype=torch.float32)
         ln = np.log10(max(self.n, 1))
-        return torch.tensor([(ln - 1.0) / 1.5, (self.n - 5) / 500.0, 1.0 / max(self.n, 1), 1.0], dtype=torch.float32)
+        return torch.tensor(
+            [(ln - 1.0) / 1.5, (self.n - 5) / 500.0, 1.0 / max(self.n, 1), 1.0],
+            dtype=torch.float32,
+        )
 
 
 def _valence_h(element: str, degree: int, aromatic: bool) -> int:
@@ -42,7 +50,12 @@ def _valence_h(element: str, degree: int, aromatic: bool) -> int:
 
 
 def _build_graph(
-    n_backbone: int, n_arom: int, n_polar: int, side_len: int, rng: np.random.Generator, periodic: bool = True
+    n_backbone: int,
+    n_arom: int,
+    n_polar: int,
+    side_len: int,
+    rng: np.random.Generator,
+    periodic: bool = True,
 ) -> Graph:
     specs: List[AtomSpec] = []
     bonds: List[tuple] = []
@@ -81,7 +94,7 @@ def _build_graph(
             bonds.append((prev, idx, 0))
             prev = idx
 
-    # 由键信息回填 degree / 氢数 / 供受体
+    # Backfill degree / hydrogen count / donor-acceptor from the bond list.
     deg = [0] * len(specs)
     for i, j, _ in bonds:
         deg[i] += 1
@@ -95,7 +108,9 @@ def _build_graph(
     return build_graph(specs, bonds, periodic=periodic)
 
 
-def _targets(params: Dict[str, float], n: int, rng: np.random.Generator, noise: float = 1.0) -> Dict[str, float]:
+def _targets(
+    params: Dict[str, float], n: int, rng: np.random.Generator, noise: float = 1.0
+) -> Dict[str, float]:
     side = params["side_len"]
     side_effect = 9.0 * min(side, 4.0) - 7.0 * max(0.0, side - 4.0)
     tg_inf = (
