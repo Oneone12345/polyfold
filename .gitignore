@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# 数据不入库（约 70 MB），由 scripts/reproduce.py 自动下载
+data/raw/*.csv
+data/raw/*.sdf
+
+# 权重与中间产物
+checkpoints/*.pt
+reports/*_log.txt
