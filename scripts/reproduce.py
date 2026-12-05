@@ -126,7 +126,7 @@ def main() -> None:
             "--epochs", "60",
             "--init", "checkpoints/pretrained.pt",
             "--physics", "0.3",
-            "--physics-mode", "step",
+            "--physics-mode", "loss",
             "--out", "checkpoints/model_reproduced.pt",
             "--report", "reports/real_metrics_reproduced.json",
             "--split", args.split,
