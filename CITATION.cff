@@ -5,9 +5,9 @@ abstract: >-
   A reproducible glass-transition-temperature baseline for polymers under two scaffold-disjoint
   protocols (test MAE 33.1 K on the archived deterministic split, 23.2-24.9 K on a random scaffold
   split, seed sd about 1 K), together with six attempted negative results on transferring AlphaFold2
-  methodology - including that the sign of the GNN-versus-XGBoost gap flips with the split protocol, so no architecture advantage is claimed in either direction - and one
-  positive result with its confound resolved (composition versus sequence architecture in copolymer
-  EA/IP prediction).
+  methodology - including that the GNN-versus-gradient-boosting gap flips sign between split
+  protocols - and one positive result with its confound resolved (composition versus sequence
+  architecture in copolymer EA/IP prediction).
 authors:
   - name: "Oneone12345"
 version: "0.8.0"
