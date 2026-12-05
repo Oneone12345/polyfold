@@ -6,8 +6,8 @@
 
 Archived on Zenodo. The concept DOI [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457)
 always resolves to the latest archived release, so cite that one; per-version DOIs are listed under
-[Releases](https://github.com/Oneone12345/polyfold/releases) (the version this file describes is v0.10.0;
-v0.9.0 is [10.5281/zenodo.24866047](https://doi.org/10.5281/zenodo.24866047), v0.8.0 is
+[Releases](https://github.com/Oneone12345/polyfold/releases) (the version this file describes is v0.10.0,
+[10.5281/zenodo.24870669](https://doi.org/10.5281/zenodo.24870669); v0.9.0 is [10.5281/zenodo.24866047](https://doi.org/10.5281/zenodo.24866047), v0.8.0 is
 [10.5281/zenodo.24865519](https://doi.org/10.5281/zenodo.24865519)). The 2026-12-05 audit corrections
 are in v0.6.0 onward, the two-protocol results in v0.8.0, the split-draw replication in v0.9.0, and the
 split repair with the ten-draw replication - including the withdrawal of the 9.9 K draw-spread claim - in
