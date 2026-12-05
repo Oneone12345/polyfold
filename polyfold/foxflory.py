@@ -100,5 +100,5 @@ def inspect( predict_fn, ) -> Dict[str, Dict[str, float]]:
         r2 = 1 - float(np.sum((pred - A @ coef) ** 2)) / max(float(np.sum((pred - pred.mean()) ** 2)), 1e-9)
         res[p.name] = {"tg_inf_pred": tg_inf, "tg_inf_true": p.tg_inf_k,
                        "k_pred": neg_k, "k_true": p.k_const, "r2": r2}
-        print(f"{p.name:30s} {tg_inf:9.1f} {p.tg_inf_true if False else p.tg_inf_k:9.1f} {neg_k:10.0f} {p.k_const:9.0f}  R²={r2:.3f}")
+        print(f"{p.name:30s} {tg_inf:9.1f} {p.tg_inf_k:9.1f} {neg_k:10.0f} {p.k_const:9.0f}  R²={r2:.3f}")
     return res
