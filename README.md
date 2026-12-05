@@ -16,8 +16,8 @@ enough to contradict its own headline numbers.
 
 **Current headline, stated with its error bar:** 33.1 K test MAE on the archived deterministic split and
 23.2-24.9 K on a random scaffold split, with a seed sd of about 1 K and a split-protocol swing of about
-10 K. XGBoost is at least as good under both protocols (22.88 K on the random split). No claim of
-beating gradient boosting is made.
+10 K. XGBoost is 2.4 K worse on the deterministic split (interval covers the gap) and 0.3-2.0 K better
+on the random split, so no architecture advantage is claimed in either direction.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
 > (message passing [5], conditioning vectors, Gaussian NLL, conformal prediction [7]). The contribution
@@ -115,8 +115,8 @@ Two consequences, and both weaken the case for this model rather than strengthen
 
 1. **The split protocol is the largest lever in the project**: about 10 K, roughly ten times the seed sd.
    A Tg error without its split protocol is uninterpretable, which is the thesis of this repository.
-2. **The GNN does not beat XGBoost under either protocol.** On the random split the tree is 0.3 K better
-   at seed 0 and 2.0 K better at seed 1; on the legacy split the bootstrap interval covered it. The -7%
+2. **The GNN-versus-XGBoost gap flips sign across the two protocols.** The GNN is 2.4 K better on the
+   legacy split (interval covers the tree) and 0.3 / 2.0 K worse on the random split at seeds 0 / 1. The
    quoted in earlier versions was a test-selected GNN run compared against a test set made entirely of
    singleton scaffolds, which penalises the tree more than the GNN. That comparison is withdrawn as of
    v0.7.0 and replaced by this table.
@@ -162,8 +162,8 @@ they were hidden.
 The rating matters more than the count. Result 5 (no molecular weight in accessible data) is a survey and
 survives as stated. Result 4 survives on its accuracy half - 6.7x more pretraining data left MAE
 unchanged, now with error bars - but its interval half is directional only and has been downgraded.
-Result 6 is the strongest of the six: the GNN loses to XGBoost under both protocols, measured on the same
-splits. Result 3 was an observation that turned out to be a split artefact and is reported as such.
+Result 6 is a direct architecture comparison whose sign flips with the split protocol.
+Result 3 was an observation that turned out to be a split artefact and is reported as such.
 Results 1 and 2 come from synthetic data whose labels are a formula, so they are pipeline checks.
 Presenting all six as equal weight would be exactly the inflation this repository is criticising.
 
@@ -228,12 +228,12 @@ field, not that the field lacks the data - PolyInfo's full database requires a s
 Consequence: Fox-Flory cannot be validated on public data [4]. This explains why everyone reports plateau
 Tg values, and why oligomer behaviour is a blank spot.
 
-### 6. On this table a GNN never beats gradient boosting
+### 6. The GNN's advantage does not survive a change of split
 
-Under both split protocols the tree wins: 35.50 vs 33.10 K (bootstrap interval covers it) on the legacy
-ordering, and 22.88 vs 23.20 / 24.89 K on the random ordering. Two protocols, five GNN seeds, one
-conclusion. A 157k-parameter port-closed GNN is not the right tool for this dataset; the honest
-contribution is the protocol analysis, not the architecture.
+The GNN is 2.4 K better than XGBoost on the legacy split (33.10 vs 35.50, interval covering the tree)
+and 0.3-2.0 K worse on the random split (23.20 / 24.89 vs 22.88). Five GNN seeds, two protocols,
+and the sign of the effect follows the protocol. That is the honest summary: the architecture choice
+is worth less than the split choice here, and no GNN-beats-trees claim is made in either direction.
 
 *Strength of evidence*: direct measurement on the same split with the same features. The one caveat is
 that only one tree build was measured per protocol, and histogram binning moves XGBoost by about 0.2 K
@@ -422,7 +422,7 @@ If you use this data, cite the original works:
    PolyMetriX's own analysis of the same table [2].
 10. **Archived JSON artifacts are not byte-identical to their producing run.** Non-ASCII keys were
     translated to English on 2026-12-05; no numeric value changed, and `scripts/verify_artifacts.py`
-    re-derives every reported metric from its checkpoint to prove it (5/5 checkpoints reproduce exactly).
+    re-derives every reported metric from its checkpoint to prove it (7/7 checkpoints reproduce exactly). A reviewer checklist with expected outputs, the five known weaknesses and the three withdrawn claims is in [docs/reviewer_guide.md](docs/reviewer_guide.md)..
 
 A full list of corrected claims and fixed defects is in [DESIGN.md section 14](DESIGN.md).
 
