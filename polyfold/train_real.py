@@ -198,6 +198,12 @@ def main() -> None:
         choices=["legacy", "random"],
         help="'legacy' reproduces the archived numbers; 'random' is the recommended protocol",
     )
+    ap.add_argument(
+        "--split-seed",
+        type=int,
+        default=None,
+        help="seed for the scaffold group shuffle; defaults to --seed. Set it to hold the split fixed while the init seed varies",
+    )
     args = ap.parse_args()
 
     class C:
@@ -218,7 +224,8 @@ def main() -> None:
     cfg.physics_mode = args.physics_mode
 
     t0 = time.time()
-    ds = build_real_dataset(args.data, order=args.split, seed=args.seed)
+    split_seed = args.seed if args.split_seed is None else args.split_seed
+    ds = build_real_dataset(args.data, order=args.split, seed=split_seed)
     train_set, val_set, test_set = ds["train"], ds["val"], ds["test"]
     print(
         f"real data: train {len(train_set)} / val {len(val_set)} / test {len(test_set)} "
@@ -316,6 +323,7 @@ def main() -> None:
         "physics_mode": cfg.physics_mode,
         "split": args.split,
         "seed": args.seed,
+        "split_seed": split_seed,
         "fox_flory": fox,
         "provenance": _provenance(cfg.init),
     }
