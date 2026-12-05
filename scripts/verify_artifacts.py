@@ -33,6 +33,13 @@ PAIRS: List[Tuple[str, str, str]] = [
     ("checkpoints/model_v05.pt", "reports/real_metrics_v05.json", "checkpoints/calibration_v05.json"),
 ]
 
+# Runs on the recommended (random) scaffold ordering. Both use split_seed 0, so the
+# split is identical and only the initialisation differs.
+PAIRS_RANDOM: List[Tuple[str, str, str]] = [
+    ("checkpoints/model_random_s0.pt", "reports/real_metrics_random_s0.json", "checkpoints/calibration_random_s0.json"),
+    ("checkpoints/model_random_s1.pt", "reports/real_metrics_random_s1.json", "checkpoints/calibration_random_s1.json"),
+]
+
 TOL = 1e-6
 
 
@@ -51,18 +58,25 @@ def check(name: str, got: float, want: float, problems: List[str]) -> None:
 
 def main() -> int:
     data, _ = clean(load_tg("data/raw/polybench_Tg.csv"))
-    _tr, _va, te, info = scaffold_split(data, order="legacy")
-    test_set = to_samples(te)
-    y = np.array([s.targets["tg"] for s in test_set])
-    tr_samples = to_samples(_tr)
-    y_tr = np.array([s.targets["tg"] for s in tr_samples])
+    cache = {}
+
+    def splits_for(order: str, split_seed: int):
+        key = (order, split_seed)
+        if key not in cache:
+            tr, _va, te, info = scaffold_split(data, order=order, seed=split_seed)
+            cache[key] = (to_samples(tr), to_samples(te), info)
+        return cache[key]
 
     failures = 0
-    for ckpt, report_path, calib_path in PAIRS:
+    runs = [(p, "legacy", 0) for p in PAIRS] + [(p, "random", 0) for p in PAIRS_RANDOM]
+    for (ckpt, report_path, calib_path), order, split_seed in runs:
         print(f"\n{ckpt}  ->  {report_path}")
         if not os.path.exists(ckpt):
             print("    checkpoint missing, skipped")
             continue
+        tr_set, test_set, info = splits_for(order, split_seed)
+        y = np.array([s.targets["tg"] for s in test_set])
+        y_tr = np.array([s.targets["tg"] for s in tr_set])
         rep = json.load(open(report_path, encoding="utf-8"))
         model, stats, _ = load(ckpt)
         mu, sig = predict(model, test_set, stats["tg"])
@@ -111,7 +125,8 @@ def main() -> int:
         else:
             print("    RESULT: all fields reproduced")
 
-    print("\nsplit used:", info)
+    print("\nlegacy split used:", splits_for("legacy", 0)[2])
+    print("random split used:", splits_for("random", 0)[2])
     print("FAILURES:", failures)
     return 0 if failures == 0 else 1
 
