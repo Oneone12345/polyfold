@@ -15,6 +15,11 @@ committed so that claims can be checked without re-running training.
 | `real_metrics_random_s0.json` | same, `--split random --split-seed 0` | recommended protocol, seed 0: 23.20 K |
 | `real_metrics_random_s1.json` | same, `--seed 1` | same split, second initialisation: 24.89 K |
 | `baseline_random.json` | `polyfold/baseline.py --split random` | baseline comparison on the recommended split (XGBoost 22.88 K) |
+| `real_metrics_random_split1.json` | same, `--split random --split-seed 1` | second split draw: 25.26 K |
+| `real_metrics_random_split2.json` | same, `--split random --split-seed 2` | third split draw: 30.07 K |
+| `baseline_random_split1.json` | `polyfold/baseline.py --split random --seed 1` | XGBoost 26.04 K on the same draw |
+| `baseline_random_split2.json` | same, `--seed 2` | XGBoost 31.08 K on the same draw |
+| `split_draws.json` | `scripts/split_draws.py` | GNN versus XGBoost across the four draws; the 9.9 K spread |
 | `baseline_classic.json` | `polyfold/baseline.py` | median / Ridge / random forest / XGBoost, and the GNN number read from `real_metrics_v04.json` |
 | `calibration_binned.json` | `polyfold/eval_calibration.py` | global vs value-binned vs similarity-binned conformal, coverage and width |
 | `ood_analysis.json` | `polyfold/ood.py` | error by Tanimoto similarity bin |
@@ -40,6 +45,10 @@ Needed for `scripts/verify_artifacts.py`, and easy to get wrong: `checkpoints/mo
 | `seed{1,2}_{15k,100k}.pt` | `seed{1,2}_{15k,100k}.json` | same recipe, different weight-init seed |
 | `model_random_s{0,1}.pt` | `real_metrics_random_s{0,1}.json` (23.20 / 24.89 K) | `calibration_random_s{0,1}.json` |
 
+The weights for split seeds 1 and 2 (`real_metrics_random_split{1,2}.json`) are **not** committed; those
+two draws are reproducible in about four minutes each with the documented command, and the reports carry
+the numbers they produced. `verify_artifacts.py` therefore covers seven checkpoints, not nine.
+
 `*_log.txt` files are raw console captures and are git-ignored, not committed.
 
 ## Two disclosures about these files
@@ -60,8 +69,9 @@ Needed for `scripts/verify_artifacts.py`, and easy to get wrong: `checkpoints/mo
    35.50 instead of 35.68**: histogram binning shifts by ~0.2 K between xgboost builds, which is why the
    README now quotes the GNN-vs-XGBoost gap as a range (-7.8% to -8.3%) and `requirements.txt` is pinned.
 
-2. **All `real_metrics_*.json` were produced with the `legacy` split order**, i.e. the deterministic
-   scaffold ordering described in `DESIGN.md` section 14.1, in which the two largest scaffold groups land
-   entirely in training. They are reproducible (that is why `legacy` remains the default) but they are
-   not the correct protocol. Re-running with `--split random` will produce different, lower, more
-   honest numbers, and those are not archived here yet.
+2. **The archived headline `real_metrics_v0{3,4,5}.json` were produced with the `legacy` split order**, i.e.
+   the deterministic scaffold ordering described in `DESIGN.md` section 14.1, in which the two largest
+   scaffold groups land entirely in training. They are reproducible (that is why `legacy` remains the
+   default) but they are not the correct protocol. The recommended random ordering is archived alongside
+   (`real_metrics_random*.json`, three draws), because replacing the legacy numbers outright would silently
+   change every figure in every earlier document.
