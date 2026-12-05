@@ -92,16 +92,18 @@ def train(cfg, train_set, val_set):
                 loss = loss + w * (0.5 * (logvar + (y - mu) ** 2 / torch.exp(logvar))).mean()
 
             pidx = None
+            pb = None
+            py = None
             if phys:
                 pidx = np.random.randint(0, len(phys), size=min(32, len(phys)))
                 pb = collate([phys[i] for i in pidx])
-                po = model(pb)
-                pmu, _ = po["rounds"][TASK][-1]
                 py = (pb[TASK] - stats[0]) / stats[1]
-                ploss = ((pmu - py) ** 2).mean()
                 if cfg.physics_mode == "loss":
                     # Correct reading of "soft constraint": one backward pass, one
                     # update, physics only rescales the gradient contribution.
+                    po = model(pb)
+                    pmu, _ = po["rounds"][TASK][-1]
+                    ploss = ((pmu - py) ** 2).mean()
                     loss = loss + cfg.physics * ploss
 
             opt.zero_grad()
@@ -110,11 +112,16 @@ def train(cfg, train_set, val_set):
             opt.step()
 
             if phys and cfg.physics_mode == "step":
-                # Legacy behaviour kept for artifact compatibility: a second,
-                # independent optimizer step. It shares Adam's state with the main
-                # step, which effectively doubles the learning rate on the encoder.
+                # Legacy behaviour, kept only for artifact compatibility: a second,
+                # independent optimizer step on the physics batch. The graph of the
+                # main step is already freed, so this forward pass has to be redone
+                # here; reusing the earlier one raised "a variable needed for gradient
+                # computation has been modified by an inplace operation" and made the
+                # mode unusable on torch >= 2.5.
                 opt.zero_grad()
-                (cfg.physics * ploss).backward()
+                pmu2, _ = model(pb)["rounds"][TASK][-1]
+                ploss2 = ((pmu2 - py) ** 2).mean()
+                (cfg.physics * ploss2).backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
                 opt.step()
 
