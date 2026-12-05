@@ -1,12 +1,14 @@
 # PolyFold
 
-[![DOI](https://zenodo.org/badge/github/1484480416.svg)](https://doi.org/10.5281/zenodo.24860458)
+[![DOI](https://zenodo.org/badge/github/1484480416.svg)](https://doi.org/10.5281/zenodo.24860457)
 
 **A negative-results-driven study of whether AlphaFold2's methodology transfers to polymers.**
 
-Archived release v0.5.0: this version [10.5281/zenodo.24860458](https://doi.org/10.5281/zenodo.24860458);
-all versions [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457). **The 2026-12-05
-corrections described below are not in the v0.5.0 archive**; they will be released as v0.6.0.
+Archived on Zenodo. The concept DOI [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457)
+always resolves to the latest archived release, so cite that one; per-version DOIs are listed under
+[Releases](https://github.com/Oneone12345/polyfold/releases) (v0.6.0 is
+[10.5281/zenodo.24861914](https://doi.org/10.5281/zenodo.24861914)). The 2026-12-05 audit corrections
+are in v0.6.0 onward and are documented in [docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
 
 What this repository contains: a reproducible glass-transition-temperature baseline, two solid negative
 results and one downgraded diagnosis, and an evaluation protocol strict enough to contradict its own
