@@ -1,8 +1,14 @@
-# Versions below are the ones the archived numbers were produced with.
-# Wider bounds are given so the package installs elsewhere; differences beyond
-# these bounds can change results at the 0.1-0.5 K level.
-numpy>=2.0,<3
-torch>=2.4
-rdkit>=2024.9
-scikit-learn>=1.5
-xgboost>=2.1,<4
+# Pinned to the versions the archived numbers were produced and re-verified with
+# on 2026-12-05 (Python 3.13.18, Windows). The pins are deliberate: xgboost's
+# histogram binning alone moves the tree baselines by ~0.2 K between builds, which
+# is the same order as the GNN-vs-XGBoost gap, so ">= " is not safe here.
+numpy==2.5.5
+torch==2.15.0
+rdkit==2026.9.3
+scikit-learn==1.9.1
+xgboost==3.4.1
+pytest==9.2.0
+
+# If the tree baselines abort with an access violation (0xC0000005) on Windows,
+# the OpenMP runtimes of numpy / scikit-learn / xgboost are colliding. Set
+# OMP_NUM_THREADS=2 (or 1) before running; the numbers do not change.

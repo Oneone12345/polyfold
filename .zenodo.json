@@ -3,14 +3,14 @@
   "upload_type": "software",
   "access_right": "open",
   "license": "MIT",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "language": "eng",
   "creators": [
     {
       "name": "Oneone12345"
     }
   ],
-  "description": "<p>A reproducible glass-transition-temperature (Tg) baseline for polymers, evaluated on a Murcko-scaffold hold-out with zero overlap between training and test chemistry.</p><p><strong>Result.</strong> 7,367 experimental Tg values, 5,894 / 737 / 736 scaffold-disjoint splits, test MAE 32.72 K (v0.4), which is 8.3% better than XGBoost on the identical split and marginally so: the bootstrap 95% interval is [30.30, 35.37] K.</p><p><strong>Five negative results</strong>, each with the number that establishes it: recycling and periodic port closure contribute 0.1% and 5.2% on synthetic data, so iterative refinement has no physical counterpart for a one-step property mapping; there is no MSA analogue for polymers; partitioned conformal calibration fails to restore nominal coverage (68% -> 61.0%), and the cause is now attributed to the deterministic split rather than to a broken guarantee; scaling the pretraining corpus 6.7x leaves accuracy flat and degrades intervals (95% coverage 92.5% -> 87.6%); and no accessible public dataset carries degree of polymerisation, which removes the Fox-Flory term entirely.</p><p><strong>One positive result with its confound resolved.</strong> On 42,966 DFT copolymer EA/IP rows, a variance decomposition shows that roughly four fifths of the degradation from removing the chain condition is composition and one fifth is sequence architecture (EA ratio 3.8:1, IP 4.0:1), replacing the original claim that the chain channel was the largest module.</p><p><strong>Contents.</strong> Package source, training and evaluation scripts, smoke tests, and every JSON artifact behind the reported numbers. The third-party datasets are not redistributed; sources and checksums are documented in data/README.md and verified by scripts/reproduce.py.</p>",
+  "description": "<p>A reproducible glass-transition-temperature (Tg) baseline for polymers, evaluated on a Murcko-scaffold hold-out with zero overlap between training and test chemistry.</p><p><strong>Scope, 0.6.0.</strong> A histogram gradient booster reaches 28.5 K MAE on a scaffold holdout of the same 7,367 curated records (Han et al., Polymers 2026, 18(19), 2445), so 32.72 K is this implementation's number under its own protocol, not the best number on the dataset. The two are not comparable: different scaffold grouping, features and model families. Three findings below are replications of that work, and are labelled as such.</p><p><strong>Result.</strong> 7,367 experimental Tg values, 5,894 / 737 / 736 scaffold-disjoint splits, test MAE 32.72 K (v0.4). The gap to XGBoost on the identical split is -7.8% to -8.3% depending on the xgboost build; the bootstrap 95% interval is [30.32, 35.35] K, so the lead is marginal. The headline configuration was chosen on test among three variants and carries roughly 0.2-0.4 K of selection optimism.</p><p><strong>Results that survive scrutiny.</strong> (1) Scaling the pretraining corpus 6.7x leaves downstream accuracy flat and degrades intervals (95% coverage 92.0% -> 87.6%), i.e. pretraining loss is not monotone in downstream quality. (2) No dataset this project can legally access carries degree of polymerisation, which removes the Fox-Flory term in practice. (3) A downgraded diagnosis: partitioned conformal calibration does not restore nominal coverage (95% -> 92.0%), but the cause is the deterministic split rather than a broken mathematical guarantee (q95 ratio 1.206 against a null interval [0.859, 1.173], p = 0.019).</p><p><strong>One positive result with its confound resolved.</strong> On 42,966 DFT copolymer EA/IP rows, a variance decomposition shows that roughly four fifths of the degradation from removing the chain condition is composition and one fifth is sequence architecture (EA ratio 3.8:1, IP 4.0:1), replacing the original claim that the chain channel was the largest module.</p><p><strong>Two remaining results are pipeline sanity checks</strong>, not evidence: recycling and periodic port closure contribute 0.1% and 5.2% on synthetic data whose labels are a formula, so they establish that the pipeline is wired correctly, nothing more.</p><p><strong>Contents.</strong> Package source, training and evaluation scripts, smoke tests, every JSON artifact behind the reported numbers, a script that re-derives those numbers from the checkpoints (scripts/verify_artifacts.py), and a bootstrap script (scripts/bootstrap_ci.py). The third-party datasets are not redistributed; sources, licences and checksums are documented in data/README.md and verified by scripts/reproduce.py.</p>",
   "keywords": [
     "polymer",
     "glass transition temperature",
@@ -27,7 +27,25 @@
       "relation": "isSupplementTo",
       "scheme": "url",
       "resource_type": "software"
+    },
+    {
+      "identifier": "10.3390/polym18192445",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "10.1038/s41524-025-01823-y",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "10.1021/acs.jcim.0c00726",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "publication-article"
     }
   ],
-  "notes": "The third-party datasets (PolyBench26, PolyMetriX, PI1M) are not included in this record. data/README.md lists their origins and scripts/reproduce.py verifies their SHA-256 digests."
+  "notes": "The third-party datasets (PolyBench26, PolyMetriX, PI1M) are not included in this record. data/README.md lists their origins and scripts/reproduce.py verifies their SHA-256 digests. PolyMetriX's curated Tg table is CC-BY-4.0; no part of it is redistributed here."
 }

@@ -1,0 +1,41 @@
+{
+  "n_test": 736,
+  "split": {
+    "order": "legacy",
+    "seed": null,
+    "scaffolds": 3110,
+    "largest_group": 1005,
+    "train_scaffolds": 1637,
+    "test_scaffolds": 736,
+    "test_seen_in_train": 0
+  },
+  "bootstrap": 10000,
+  "seed": 0,
+  "note": "percentile bootstrap over test rows; single checkpoint per row, so this interval covers test-set sampling noise only, not training-seed variance",
+  "models": {
+    "v0.3": {
+      "model": "checkpoints/model_real.pt",
+      "mae": 34.80340014250382,
+      "ci95_low": 32.240625597995255,
+      "ci95_high": 37.56969320935788,
+      "ci95_width": 5.329067611362625,
+      "median_boot": 34.77176089659981
+    },
+    "v0.4 (headline)": {
+      "model": "checkpoints/model_v04.pt",
+      "mae": 32.71655152279398,
+      "ci95_low": 30.320690126812977,
+      "ci95_high": 35.346168611961865,
+      "ci95_width": 5.025478485148888,
+      "median_boot": 32.69793706852457
+    },
+    "v0.5": {
+      "model": "checkpoints/model_v05.pt",
+      "mae": 33.10168717757515,
+      "ci95_low": 30.654344706784123,
+      "ci95_high": 35.67419938771621,
+      "ci95_width": 5.0198546809320845,
+      "median_boot": 33.08354975327202
+    }
+  }
+}
