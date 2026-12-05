@@ -1,8 +1,8 @@
-"""真实数据层：PolyBench26 / PolyMetriX 实验 Tg 的加载、清洗与骸架划分。
+"""真实数据层：PolyBench26 / PolyMetriX 实验 Tg 的加载、清洗与骨架划分。
 
 设计要点：
 1. 清洗每一步都计数并报告，不静默丢数据。
-2. 用 Bemis–Murcko 骸架做分组划分，避免同系物同时落进训练和测试。
+2. 用 Bemis–Murcko 骨架做分组划分，避免同系物同时落进训练和测试。
 3. 统计「同结构重复测量的标准差」——这是模型误差的物理下限。
 """
 
@@ -99,7 +99,7 @@ def clean(rows: Sequence[Tuple[str, float]]) -> Tuple[List[Tuple[str, float]], C
 
 
 def murcko_key(smiles: str) -> str:
-    """Bemis–Murcko 骸架作为分组键；无环结构归入同一个 acyclic 组。"""
+    """Bemis–Murcko 骨架作为分组键；无环结构归入同一个 acyclic 组。"""
     try:
         from rdkit.Chem.Scaffolds import MurckoScaffold
 

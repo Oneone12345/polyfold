@@ -115,7 +115,7 @@ def main() -> None:
         "width95": float(np.mean(w95b)),
     }
 
-    print("=== 全局 vs 分区 conformal（测试集 %d 条，骸架外推）===" % len(y_te))
+    print("=== 全局 vs 分区 conformal（测试集 %d 条，骨架外推）===" % len(y_te))
     print(f"{'':10s} {'68%覆盖':>9s} {'95%覆盖':>9s} {'68%宽度':>9s} {'95%宽度':>9s}")
     print(f"{'全局':10s} {glob['cov68']*100:8.1f}% {glob['cov95']*100:8.1f}% {glob['width68']:8.1f}K {glob['width95']:8.1f}K")
     print(f"{'分区':10s} {binned['cov68']*100:8.1f}% {binned['cov95']*100:8.1f}% {binned['width68']:8.1f}K {binned['width95']:8.1f}K")

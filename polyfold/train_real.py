@@ -3,7 +3,7 @@
 与合成数据训练的三个差别：
 1. 单任务（只有 Tg 有真实标签）。
 2. 无聚合度 n → cond 用掩码位 0 表示缺失，不伪造数值。
-3. 测试集是骸架外推（Bemis–Murcko 分组），比随机划分难得多。
+3. 测试集是骨架外推（Bemis–Murcko 分组），比随机划分难得多。
 """
 
 from __future__ import annotations

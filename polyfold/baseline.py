@@ -1,7 +1,7 @@
-"""经典机器学习基线：同一个骸架划分，Morgan 指纹 + 树模型。
+"""经典机器学习基线：同一个骨架划分，Morgan 指纹 + 树模型。
 
 存在的唯一目的：回答「这个 GNN 到底有没有跑赢一个 500 行的指纹模型」。
-任何聚合物 ML 项目在发布前都必须回答这个问题，否则 reviewer 第一句就是它。
+任何聚合物 ML 项目在发布前都必须回答这个问题，否则reviewer 第一句就是它。
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def main() -> None:
     Xtr, ytr = featurize(tr)
     Xte, yte = featurize(te)
     print(f"特征 {Xtr.shape[1]} 维（2048 位 Morgan + 10 个描述符）")
-    print(f"train {len(ytr)} / test {len(yte)}，骸架零重叠\n")
+    print(f"train {len(ytr)} / test {len(yte)}，骨架零重叠\n")
 
     base_mae = float(np.mean(np.abs(yte - np.median(ytr))))
     print(f"{'模型':22s} {'MAE':>8s} {'RMSE':>8s} {'R2':>8s}")
