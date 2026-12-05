@@ -73,7 +73,8 @@ These were in earlier versions and are withdrawn; if a review draft of yours cit
 is citing a superseded version.
 
 1. "32.7 K MAE, 8.3% better than XGBoost." The headline is 33.10 K on the legacy split and
-   23.20 K on the random split. The GNN-XGBoost gap is 2.4 K in the GNN favour on the legacy split (interval covering the tree) and 0.3-2.0 K against it on the random split, so no architecture advantage is claimed either way.
+   23.20 K on the random split. The GNN is 2.4 K better than XGBoost on the legacy split (interval
+   covers the gap) and 0.3-2.0 K worse on the random split, so no architecture advantage is claimed.
 2. "Scaling the pretraining corpus degraded interval coverage." With three seeds the MAE
    difference is +0.08 +/- 1.66 K and the coverage shift is -2.9 points at sign-test
    p = 0.125: directional, not established.
