@@ -1,7 +1,10 @@
 # Data sources and field reference
 
-Every file is downloaded directly from a public repository and is **not** modified in place. Raw files
-stay read-only; cleaning happens in `polyfold/realdata.py` and never overwrites the source.
+Every file is read-only input and is **not** modified in place. The two tables that carry the headline
+results (`raw/polybench_Tg.csv`, `raw/polybench_chemprop.csv`) are committed to this repository under
+CC-BY-4.0 - see [ATTRIBUTION.md](ATTRIBUTION.md) for the licence, the digests and the citation
+requirement. The large corpus and the derived slice are downloaded by `scripts/reproduce.py`. Cleaning
+happens in `polyfold/realdata.py` and never overwrites the source.
 
 | File | Content | Rows | Size | Source |
 |---|---|---|---|---|
