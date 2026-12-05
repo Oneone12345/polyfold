@@ -10,9 +10,14 @@ always resolves to the latest archived release, so cite that one; per-version DO
 [10.5281/zenodo.24861914](https://doi.org/10.5281/zenodo.24861914)). The 2026-12-05 audit corrections
 are in v0.6.0 onward and are documented in [docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
 
-What this repository contains: a reproducible glass-transition-temperature baseline, two solid negative
-results and one downgraded diagnosis, and an evaluation protocol strict enough to contradict its own
-headline numbers.
+What this repository contains: a reproducible glass-transition-temperature baseline, six attempted
+negative results (graded individually, not pooled into a count), and an evaluation protocol strict
+enough to contradict its own headline numbers.
+
+**Current headline, stated with its error bar:** 33.1 K test MAE on the archived deterministic split and
+23.2-24.9 K on a random scaffold split, with a seed sd of about 1 K and a split-protocol swing of about
+10 K. XGBoost is at least as good under both protocols (22.88 K on the random split). No claim of
+beating gradient boosting is made.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
 > (message passing [5], conditioning vectors, Gaussian NLL, conformal prediction [7]). The contribution
@@ -95,6 +100,32 @@ wide. The protocol rule (do not choose on test) still stands - it is about proce
 0.38 K - but "v0.5 beats v0.4" is not a claim this dataset can support, and it is no longer made.
 The same noise floor also means a 2.4 K gap to XGBoost cannot be resolved by this design at all.
 
+### Protocol sensitivity: the same model spans 23-33 K
+
+The legacy ordering is disclosed as a defect (limitation 3). Here is the recommended protocol - the
+Murcko groups shuffled with a fixed seed, the split held constant and only the initialisation varied:
+
+| Split | Test rows / scaffolds | PolyFold GNN | XGBoost | Random forest |
+|---|---|---|---|---|
+| legacy (deterministic, archived) | 736 / 736, all singletons | 33.10 K (val-selected) | 35.50 K | 37.44 K |
+| random scaffold, seed 0 | 705 / 429 | **23.20 K** | **22.88 K** | 25.77 K |
+| random scaffold, seed 1 | same split | 24.89 K | - | - |
+
+Two consequences, and both weaken the case for this model rather than strengthening it:
+
+1. **The split protocol is the largest lever in the project**: about 10 K, roughly ten times the seed sd.
+   A Tg error without its split protocol is uninterpretable, which is the thesis of this repository.
+2. **The GNN does not beat XGBoost under either protocol.** On the random split the tree is 0.3 K better
+   at seed 0 and 2.0 K better at seed 1; on the legacy split the bootstrap interval covered it. The -7%
+   quoted in earlier versions was a test-selected GNN run compared against a test set made entirely of
+   singleton scaffolds, which penalises the tree more than the GNN. That comparison is withdrawn as of
+   v0.7.0 and replaced by this table.
+
+One side observation is worth the space: **calibration inverts**. On the harder legacy test set 95%
+coverage is 87.6% (under-covered); on the easier random test set it is 99.6% (over-covered), because q95
+is fitted on a validation draw that is harder than the test draw. Coverage here measures split
+composition at least as much as model quality.
+
 Bootstrap intervals (10,000 resamples over test rows, `scripts/bootstrap_ci.py` ->
 `reports/bootstrap_ci.json`): v0.5 [30.65, 35.67], v0.4 [30.32, 35.35], v0.3 [32.24, 37.57].
 
@@ -114,23 +145,27 @@ the train and test Tg medians, which any model beats.
 | Han et al. 2026 [1] | random cross-validation | same | 23.9 K |
 | PolyFold v0.5 (this repo) | scaffold, deterministic `legacy` grouping | port-closed GNN, 157k parameters | 33.10 K (95% CI 30.65-35.67) |
 | PolyFold v0.4 (this repo) | same | same | 32.72 K, test-selected |
+| PolyFold, random scaffold split (this repo) | scaffold groups shuffled, seed 0 | same | 23.20 / 24.89 K, two seeds |
 
-Han et al. are **4.6 K better** than the protocol-compliant configuration on the same 7,367 records, with
-the more thoroughly cross-checked protocol: four hold-out types and split-conformal coverage reported for
-each. **This repository does not claim the best Tg model, and neither row is a like-for-like benchmark**:
-different scaffold grouping, different features, different model families. The comparison is printed here
-so that no reader has to discover it elsewhere and conclude it was hidden.
+Han et al. are **4.6 K better** than the protocol-compliant legacy-split configuration on the same 7,367
+records, on a scaffold holdout that is not the same grouping. On the random scaffold ordering this
+repository lands at 23.20 / 24.89 K, next to their 23.9 K random-CV number - which is the expected
+outcome if protocol, not architecture, sets the scale. **This repository does not claim the best Tg
+model, and none of these pairings is a like-for-like benchmark**: different scaffold grouping, features
+and model families. They are printed here so that no reader has to discover them elsewhere and conclude
+they were hidden.
 
 ---
 
-## Five attempted negative results: two solid, one downgraded, two sanity checks
+## Six attempted negative results: one solid, one survey, two downgraded, two sanity checks
 
-The rating matters more than the count. Result 5 (no molecular weight in accessible data) is a survey
-and survives as stated. Result 4 survives on its accuracy half - 6.7x more pretraining data left MAE
+The rating matters more than the count. Result 5 (no molecular weight in accessible data) is a survey and
+survives as stated. Result 4 survives on its accuracy half - 6.7x more pretraining data left MAE
 unchanged, now with error bars - but its interval half is directional only and has been downgraded.
-Result 3 was an observation that turned out to be a split artefact and is reported as such. Results 1
-and 2 come from synthetic data whose labels are a formula, so they are pipeline checks. Presenting all
-five as equal weight would be exactly the inflation this repository is criticising.
+Result 6 is the strongest of the six: the GNN loses to XGBoost under both protocols, measured on the same
+splits. Result 3 was an observation that turned out to be a split artefact and is reported as such.
+Results 1 and 2 come from synthetic data whose labels are a formula, so they are pipeline checks.
+Presenting all six as equal weight would be exactly the inflation this repository is criticising.
 
 ### 1. AlphaFold2's recycling does nothing for polymers (+0.1%)
 
@@ -192,6 +227,17 @@ field, not that the field lacks the data - PolyInfo's full database requires a s
 
 Consequence: Fox-Flory cannot be validated on public data [4]. This explains why everyone reports plateau
 Tg values, and why oligomer behaviour is a blank spot.
+
+### 6. On this table a GNN never beats gradient boosting
+
+Under both split protocols the tree wins: 35.50 vs 33.10 K (bootstrap interval covers it) on the legacy
+ordering, and 22.88 vs 23.20 / 24.89 K on the random ordering. Two protocols, five GNN seeds, one
+conclusion. A 157k-parameter port-closed GNN is not the right tool for this dataset; the honest
+contribution is the protocol analysis, not the architecture.
+
+*Strength of evidence*: direct measurement on the same split with the same features. The one caveat is
+that only one tree build was measured per protocol, and histogram binning moves XGBoost by about 0.2 K
+between builds.
 
 ---
 
@@ -345,13 +391,16 @@ If you use this data, cite the original works:
 1. **No new method.** The architecture is a standard GNN; the contribution is experimental design.
 2. **The numbers are not comparable to the literature.** 33.10 K and 32.72 K are scaffold extrapolation on
    a deterministic split, while most published Tg errors are random-split cross-validation numbers; on this
-   exact table Han et al. report 23.9 K under random CV and 28.5 K on their scaffold hold-out [1], which
-   shows how much the protocol alone moves the number. The directly comparable number, 28.5 K for a tree
-   model, is better than this model.
-3. **The archived numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic polymers
-   and all 703 rows of the benzene scaffold into training, so the test set contains no acyclic-backbone
-   polymer, and train/test Tg medians differ by 106.5 K. `--split random` is the correct protocol; it
-   yields 5,894 / 768 / 705 with a test median of 458.2 K.
+   exact table Han et al. report 23.9 K under random CV and 28.5 K on their scaffold hold-out [1]. This
+   repository's own random-split runs give 23.20 / 24.89 K, so the protocol alone moves the number by
+   about 10 K. The directly comparable number, 28.5 K for a tree model on their holdout, is better than
+   33.10 K.
+3. **The archived headline numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic
+   polymers and all 703 rows of the benzene scaffold into training, so the test set contains no
+   acyclic-backbone polymer, its 736 rows are 736 singleton scaffolds, and train/test Tg medians differ by
+   106.5 K. `--split random --split-seed 0` is the recommended protocol; it yields 5,894 / 768 / 705 with
+   a test median of 458.2 K and 429 test scaffolds, and it is reported alongside, not instead of, the
+   legacy numbers.
 4. **The high-Tg region is still poor** (41 K), because training data above 550 K is sparse (619 rows).
 5. **No 3D conformations**, so hydrogen-bond and dipole dominated systems (PMMA, nylon) are systematically
    off.
