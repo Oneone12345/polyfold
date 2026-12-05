@@ -8,7 +8,7 @@ numbers from the checkpoints and fails loudly if any of them moved.
 
 Usage:
     python -m scripts.verify_artifacts
-Exit code 0 = every field matches, 1 = at least one mismatch.
+Exit code 0 = every field matches, 1 = at least one mismatch, 2 = nothing verified.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 import numpy as np
 
@@ -68,12 +68,16 @@ def main() -> int:
         return cache[key]
 
     failures = 0
+    verified = 0
+    skipped = []
     runs = [(p, "legacy", 0) for p in PAIRS] + [(p, "random", 0) for p in PAIRS_RANDOM]
     for (ckpt, report_path, calib_path), order, split_seed in runs:
         print(f"\n{ckpt}  ->  {report_path}")
         if not os.path.exists(ckpt):
             print("    checkpoint missing, skipped")
+            skipped.append(ckpt)
             continue
+        verified += 1
         tr_set, test_set, info = splits_for(order, split_seed)
         y = np.array([s.targets["tg"] for s in test_set])
         y_tr = np.array([s.targets["tg"] for s in tr_set])
@@ -127,7 +131,16 @@ def main() -> int:
 
     print("\nlegacy split used:", splits_for("legacy", 0)[2])
     print("random split used:", splits_for("random", 0)[2])
+    print(f"checkpoints verified: {verified} / {len(runs)}")
+    if skipped:
+        print("NOT VERIFIED (checkpoint absent): " + ", ".join(skipped))
     print("FAILURES:", failures)
+    if verified == 0:
+        print("\nRESULT: nothing was verified. A clone that skips every checkpoint cannot pass this")
+        print("check: the checkpoints are part of the archive, re-download the release assets.")
+        return 2
+    if skipped:
+        print("\nRESULT: partial verification only; treat FAILURES: 0 as covering the verified subset.")
     return 0 if failures == 0 else 1
 
 

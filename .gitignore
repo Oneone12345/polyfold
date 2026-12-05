@@ -13,8 +13,9 @@ data/raw/PI1M_v2.csv
 data/raw/polybench_legacy_train.csv
 data/raw/*.sdf
 
-# Weights and intermediate artifacts
-checkpoints/*.pt
+# Checkpoints that back the reported numbers are committed (7 models, ~4.5 MB) so that
+# scripts/verify_artifacts.py can re-derive every metric from a clean clone.
+checkpoints/_smoke.pt
 reports/*_log.txt
 reports/*.log
 
