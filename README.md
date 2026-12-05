@@ -1,6 +1,11 @@
 # PolyFold
 
+[![DOI](https://zenodo.org/badge/github/1484480416.svg)](https://doi.org/10.5281/zenodo.24860458)
+
 **A negative-results-driven study of whether AlphaFold2's methodology transfers to polymers.**
+
+Archived release v0.5.0: this version [10.5281/zenodo.24860458](https://doi.org/10.5281/zenodo.24860458);
+all versions [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457).
 
 What this repository contains: a reproducible glass-transition-temperature baseline, five negative
 results, and an evaluation protocol strict enough to contradict its own headline numbers.
