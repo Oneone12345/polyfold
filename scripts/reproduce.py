@@ -7,6 +7,9 @@ Usage:
 
 Downloads are verified against the SHA-256 of the copies used for the reported
 numbers. A mismatch is reported loudly rather than silently accepted.
+
+Outputs are written to `checkpoints/model_reproduced.pt` and `reports/*_reproduced.json`:
+a re-run never overwrites an archived artifact.
 """
 
 from __future__ import annotations
@@ -124,8 +127,8 @@ def main() -> None:
             "--init", "checkpoints/pretrained.pt",
             "--physics", "0.3",
             "--physics-mode", "step",
-            "--out", "checkpoints/model.pt",
-            "--report", "reports/real_metrics.json",
+            "--out", "checkpoints/model_reproduced.pt",
+            "--report", "reports/real_metrics_reproduced.json",
             "--split", args.split,
             "--seed", str(args.seed),
         )
@@ -135,8 +138,8 @@ def main() -> None:
         run_module(
             "polyfold.train_real",
             "--epochs", "60",
-            "--out", "checkpoints/model.pt",
-            "--report", "reports/real_metrics.json",
+            "--out", "checkpoints/model_reproduced.pt",
+            "--report", "reports/real_metrics_reproduced.json",
             "--split", args.split,
             "--seed", str(args.seed),
         )
@@ -144,15 +147,16 @@ def main() -> None:
     print("[4/4] classical baselines")
     run_module(
         "polyfold.baseline",
-        "--gnn-report", "reports/real_metrics.json",
+        "--gnn-report", "reports/real_metrics_reproduced.json",
+        "--out", "reports/baseline_reproduced.json",
         "--split", args.split,
         "--seed", str(args.seed),
     )
 
-    print("\n=== summary ===")
-    with open("reports/real_metrics.json", encoding="utf-8") as f:
+    print("\n=== summary (reproduced run; archived artifacts are untouched) ===")
+    with open("reports/real_metrics_reproduced.json", encoding="utf-8") as f:
         gnn = json.load(f)["test"]["mae"]
-    with open("reports/baseline_classic.json", encoding="utf-8") as f:
+    with open("reports/baseline_reproduced.json", encoding="utf-8") as f:
         base = json.load(f)
     print(f"PolyFold GNN : {gnn:.2f} K")
     for k, v in base["models"].items():

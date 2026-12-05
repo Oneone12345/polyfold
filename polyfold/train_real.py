@@ -14,6 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
+import subprocess
+import sys
 import time
 from typing import Dict, List, Tuple
 
@@ -34,7 +37,11 @@ def _y(samples: List[Sample]) -> np.ndarray:
 @torch.no_grad()
 def predict(model, samples, stats) -> Tuple[np.ndarray, np.ndarray]:
     model.eval()
-    out = model(collate(samples))
+    batch = collate(samples)
+    if model.cond_proj[0].in_features == 3:
+        # legacy checkpoints predate the "n was provided" mask bit
+        batch["cond"] = batch["cond"][:, :3]
+    out = model(batch)
     mu, logvar = out["rounds"][TASK][-1]
     m, s = stats
     return mu.numpy() * s + m, np.exp(0.5 * logvar.numpy()) * s
@@ -121,6 +128,39 @@ def train(cfg, train_set, val_set):
     if best[1] is not None:
         model.load_state_dict(best[1])
     return model, stats, best[0]
+
+
+def _provenance(init_path: str) -> Dict:
+    """Everything needed to tell two runs apart in six months."""
+    prov = {
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "torch": torch.__version__,
+        "argv": sys.argv,
+    }
+    try:
+        prov["rdkit"] = __import__("rdkit").__version__
+    except Exception:
+        prov["rdkit"] = None
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5
+        )
+        prov["git_commit"] = res.stdout.strip() or None
+    except Exception:
+        prov["git_commit"] = None
+    if init_path and os.path.exists(init_path):
+        try:
+            ck = torch.load(init_path, map_location="cpu", weights_only=False)
+            prov["pretrain"] = {
+                "path": init_path,
+                "config": ck.get("config"),
+                "corpus_rows": ck.get("corpus_rows"),
+                "epochs": ck.get("epochs"),
+            }
+        except Exception:
+            prov["pretrain"] = {"path": init_path}
+    return prov
 
 
 def main() -> None:
@@ -270,6 +310,7 @@ def main() -> None:
         "split": args.split,
         "seed": args.seed,
         "fox_flory": fox,
+        "provenance": _provenance(cfg.init),
     }
     with open(args.report, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
