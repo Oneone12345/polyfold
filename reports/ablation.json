@@ -1,0 +1,45 @@
+{
+  "rows": [
+    {
+      "name": "full",
+      "desc": "full model",
+      "tg_mae": 6.434266269530901,
+      "rho_mae": 0.008065791935615895,
+      "tg_cov68_raw": 0.6533333333333333,
+      "tg_cov68_cal": 0.7266666666666667,
+      "q68": 1.162566878434603,
+      "tg_sigma_mean": 7.462299823760986
+    },
+    {
+      "name": "no_periodic",
+      "desc": "periodic port closure removed",
+      "tg_mae": 6.770519947970488,
+      "rho_mae": 0.007924456408990584,
+      "tg_cov68_raw": 0.6133333333333333,
+      "tg_cov68_cal": 0.7,
+      "q68": 1.1730109340646786,
+      "tg_sigma_mean": 7.248211860656738
+    },
+    {
+      "name": "no_recycle",
+      "desc": "recycling iterations removed",
+      "tg_mae": 6.438409855826759,
+      "rho_mae": 0.008047469094619718,
+      "tg_cov68_raw": 0.6733333333333333,
+      "tg_cov68_cal": 0.74,
+      "q68": 1.1123074799327974,
+      "tg_sigma_mean": 7.4296979904174805
+    },
+    {
+      "name": "mse_head",
+      "desc": "variance head replaced by MSE + fixed sigma",
+      "tg_mae": 6.729766899028844,
+      "rho_mae": 0.008070751589100793,
+      "tg_cov68_raw": 1.0,
+      "tg_cov68_cal": 0.6733333333333333,
+      "q68": 0.1668913308824132,
+      "tg_sigma_mean": 49.06373977661133
+    }
+  ],
+  "elapsed_sec": 178.0
+}

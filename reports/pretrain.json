@@ -1,0 +1,8 @@
+{
+  "rows": 99319,
+  "epochs": 6,
+  "n_params_encoder": 156930,
+  "final_loss": 0.1857681486708355,
+  "final_acc": 0.9366105333625734,
+  "time_sec": 1055.8
+}

@@ -1,0 +1,58 @@
+{
+  "data": {
+    "source": "polybench_Tg.csv",
+    "clean": {
+      "total": 7367,
+      "unparsable": 0,
+      "wrong_ports": 0,
+      "bad_value": 0,
+      "duplicates": 0,
+      "kept": 7367,
+      "unique_structures": 7367,
+      "repeat_groups": 0,
+      "repeat_median_std_k": 0.0
+    },
+    "split": {
+      "n_train": 5894,
+      "n_val": 737,
+      "n_test": 736,
+      "scaffolds": 3110,
+      "largest_group": 1005,
+      "train_scaffolds": 1637,
+      "test_scaffolds": 736,
+      "test_seen_in_train": 0
+    },
+    "tg_range_K": [
+      134.15,
+      768.15
+    ]
+  },
+  "n_params": 156930,
+  "best_val_mae": 30.683143245122487,
+  "test": {
+    "mae": 34.80340014250382,
+    "rmse": 50.330785484229025,
+    "r2": 0.6931375531821624,
+    "baseline_median_mae": 115.98720108695652,
+    "improvement_pct": 69.99375809024701
+  },
+  "coverage": {
+    "68": 0.6100543478260869,
+    "95": 0.9252717391304348
+  },
+  "per_bin": {
+    "250-400K": {
+      "n": 124,
+      "mae": 27.34464711835308
+    },
+    "400-550K": {
+      "n": 422,
+      "mae": 30.958129078652625
+    },
+    "550-1000K": {
+      "n": 190,
+      "mae": 48.211767321134865
+    }
+  },
+  "train_time_sec": 368.5
+}
