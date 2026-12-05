@@ -1,0 +1,96 @@
+{
+  "data": {
+    "source": "polybench_Tg.csv",
+    "clean": {
+      "total": 7367,
+      "unparsable": 0,
+      "wrong_ports": 0,
+      "bad_value": 0,
+      "duplicates": 0,
+      "kept": 7367,
+      "unique_structures": 7367,
+      "repeat_groups": 0,
+      "repeat_median_std_k": 0.0
+    },
+    "split": {
+      "n_train": 5894,
+      "n_val": 737,
+      "n_test": 736,
+      "scaffolds": 3110,
+      "largest_group": 1005,
+      "train_scaffolds": 1637,
+      "test_scaffolds": 736,
+      "test_seen_in_train": 0
+    },
+    "tg_range_K": [
+      134.15,
+      768.15
+    ]
+  },
+  "n_params": 156930,
+  "best_val_mae": 30.536477942706124,
+  "test": {
+    "mae": 32.71655152279398,
+    "rmse": 47.65862103003102,
+    "r2": 0.72485649111272,
+    "baseline_median_mae": 115.98720108695652,
+    "improvement_pct": 71.79296403724224
+  },
+  "coverage": {
+    "68": 0.6317934782608695,
+    "95": 0.9198369565217391
+  },
+  "per_bin": {
+    "250-400K": {
+      "n": 124,
+      "mae": 32.76848580145067
+    },
+    "400-550K": {
+      "n": 422,
+      "mae": 28.775294146063203
+    },
+    "550-1000K": {
+      "n": 190,
+      "mae": 41.43639764083058
+    }
+  },
+  "train_time_sec": 482.3,
+  "physics_weight": 0.3,
+  "fox_flory": {
+    "polystyrene (PS)": {
+      "tg_inf_pred": 374.5824156970638,
+      "tg_inf_true": 375.15,
+      "k_pred": 74261.43617160966,
+      "k_true": 72790.0,
+      "r2": 0.9974017035973689
+    },
+    "poly(methyl methacrylate) (PMMA)": {
+      "tg_inf_pred": 396.3456330236051,
+      "tg_inf_true": 397.15,
+      "k_pred": 120109.51331823229,
+      "k_true": 117942.0,
+      "r2": 0.9992495871559063
+    },
+    "poly(tert-butyl acrylate) (PtBA)": {
+      "tg_inf_pred": 292.1402308538587,
+      "tg_inf_true": 292.15,
+      "k_pred": 49038.70240278117,
+      "k_true": 50422.0,
+      "r2": 0.9944599317838898
+    },
+    "poly(vinyl acetate) (PVAc)": {
+      "tg_inf_pred": 303.627422342172,
+      "tg_inf_true": 303.15,
+      "k_pred": 370142.8762077952,
+      "k_true": 370000.0,
+      "r2": 0.9999630060287401
+    },
+    "poly(L-lactide) (PLLA)": {
+      "tg_inf_pred": 331.4271225306607,
+      "tg_inf_true": 331.15,
+      "k_pred": 559998.9003817954,
+      "k_true": 560000.0,
+      "r2": 0.9999908375304698
+    }
+  }
+}
