@@ -13,11 +13,13 @@
 ## 0. One-paragraph conclusion
 
 PolyFold crossed the gap from "synthetic toy" to "usable on real experimental data": on a scaffold
-hold-out with zero overlap, MAE = **32.72 K** (v0.4). But real data also exposed five structural
-defects, the worst of which is not a modelling problem at all: **the entire public polymer dataset
-ecosystem omits the degree of polymerisation**. A serious system therefore cannot be built by using a
-bigger network; it has to be built from a data contract, missingness-aware training, and per-scenario
-evaluation.
+hold-out with zero overlap, MAE = **33.10 K** for the validation-selected configuration (32.72 K for the
+best-of-three on test, quoted separately and flagged as optimistic; run-to-run sd over three seeds is
+about 1 K, so those two rows are one band, not two models). But real data also exposed five
+structural defects, the worst of which is not a modelling problem at all: **the entire public polymer
+dataset ecosystem omits the degree of polymerisation**. A serious system therefore cannot be built by
+using a bigger network; it has to be built from a data contract, missingness-aware training, and
+per-scenario evaluation.
 
 ---
 
@@ -346,8 +348,9 @@ results   val MAE 30.68 K
 artifacts checkpoints/model_real.pt, calibration_real.json, reports/real_metrics.json
 ```
 
-**Honest boundary**: 34.8 K is a scaffold-extrapolation number and is worse than the 25-30 K reported
-under random splits. That is expected and correct. Comparing the two is comparing different exams.
+**Honest boundary**: 34.8 K is a scaffold-extrapolation number and is worse than the 23.9 K that Han et
+al. report under random cross-validation on the same table [1]. Most of that gap is the exam, not the
+model.
 
 ---
 
@@ -493,15 +496,34 @@ Then the encoder initialises the Tg model, everything else identical (60 epochs,
 | baseline (v0.3) | 34.80 K | 50.33 K | 0.6931 | 48.21 K | 61.0% | 92.5% |
 | + pretrained init (1.5% corpus) | 32.82 K | 48.28 K | 0.7177 | 43.47 K | 59.0% | - |
 | + Fox-Flory prior | 34.14 K | 49.25 K | 0.7061 | 46.25 K | 64.0% | - |
-| **both (v0.4, best)** | **32.72 K** | **47.66 K** | **0.7249** | **41.44 K** | 63.2% | **92.0%** |
+| **both (v0.4, best of three on test)** | **32.72 K** | **47.66 K** | **0.7249** | **41.44 K** | 63.2% | **92.0%** |
 | both + 10% corpus (v0.5) | 33.10 K | 48.04 K | 0.7204 | 43.53 K | **57.2%** | **87.6%** |
 
 Relative to baseline: MAE -6.0%, high-Tg region -14.1%, R-squared 0.693 -> 0.725.
 
-**[corrected]** The v0.5 row was originally omitted from the headline table. It matters: 95% coverage
-falls to **87.6%**, the worst of any configuration, and 68% coverage to 57.2%. Conclusion 4 should
-therefore read: **scaling the pretraining corpus 6.7x did not improve accuracy and degraded interval
-quality.** That is a stronger, not a weaker, negative result.
+**[corrected twice]** The v0.5 row was originally omitted from the headline table; it was then described
+as "degraded interval quality", which was a single-seed claim. With three seeds per corpus (section 12.1)
+the v0.5 row's 32.72 / 33.10 difference and the coverage drop both shrink to the noise floor. Conclusion
+4 now reads: **scaling the pretraining corpus 6.7x did not improve accuracy (paired difference +0.08 +/-
+1.66 K), and 95% coverage was lower in all three 100k runs than in any 15k run (-2.9 points, sign test
+p = 0.125, not significant at n = 3).** The accuracy half is a solid negative result; the interval half is
+directional only and must not be quoted as an established effect.
+
+### 12.1 Seed replication
+
+`python -m scripts.seed_variance` -> `reports/seed_variance.json`. Seed 0 is the archived run; seeds 1
+and 2 re-run the identical recipe with a different weight initialisation.
+
+| Corpus | n | Test MAE | Val MAE | 95% cov |
+|---|---|---|---|---|
+| 14,884 rows | 3 | 32.55 +/- 1.10 K | 29.99 +/- 0.72 K | 0.924 +/- 0.013 |
+| 100,000 rows | 3 | 32.62 +/- 0.68 K | 29.34 +/- 0.67 K | 0.895 +/- 0.016 |
+| paired diff | 3 | +0.08 +/- 1.66 K | -0.65 +/- 0.98 K | -0.029 +/- 0.018 |
+
+Per-seed test MAE spans 31.37-33.56 K. Consequence for section 14.6: the 0.38 K between v0.4 and v0.5 is
+inside this spread, so the selection issue is about procedure, not about a demonstrable difference in
+quality. Consequence for the XGBoost comparison: a 2.4 K gap against a 1.1 K run-to-run sd cannot be
+resolved by this design.
 
 Effect of corpus size on the pretraining objective itself:
 
@@ -653,6 +675,35 @@ See section 10. Restated as composition-first, sequence second, ratio ~4:1.
   verifies SHA-256 and uses `subprocess.run` with an argument list.
 - `eval_calibration.py` reported only the best of three schemes; it now reports all three with both
   coverage and width, and selects none.
+
+### 14.6 The headline number was selected on the test set (fixed in v0.7.0)
+
+Three configurations were compared (14.9k corpus, 100k corpus, with and without the physics prior). On
+validation v0.5 wins (28.64 vs 30.54 K); on test v0.4 wins (32.72 vs 33.10 K). Earlier versions of this
+document quoted the test winner as the headline, which is selection on the evaluation set.
+
+The repository now quotes the **validation-selected** configuration as the result and keeps the test
+winner as a labelled secondary row:
+
+| Configuration | Selection | Val MAE | Test MAE | Test 95% cov |
+|---|---|---|---|---|
+| v0.5 (100k corpus + prior) | validation | **28.64 K** | **33.10 K** | 87.6% |
+| v0.4 (14.9k corpus + prior) | test (optimistic) | 30.54 K | 32.72 K | 92.0% |
+
+Consequence for the comparison with XGBoost: 33.10 vs 35.50-35.68 K on the identical split is -6.8% to
+-7.2%, and the bootstrap interval [30.65, 35.67] covers the tree number, so **the lead over XGBoost is not
+established**. That is now the stated conclusion; the earlier -8.3% was the artefact of quoting the test
+winner. With the seed spread of section 12.1 (sd 1.10 K at 14.9k, 0.68 K at 100k), the 2.4 K gap is not
+resolvable by this design either.
+
+### 14.7 The physical-prior "step" mode crashed (fixed in v0.7.0)
+
+`--physics-mode step` performed a second backward pass through a graph that the main step had already
+freed, so `scripts/reproduce.py` (which passed `--physics-mode step`) failed with "a variable needed for
+gradient computation has been modified by an inplace operation" on torch >= 2.5. The archived v0.4/v0.5
+checkpoints were therefore produced with `--physics-mode loss`; `reproduce.py` now passes `loss`, which is
+the configuration behind every archived number. The legacy step mode recomputes its forward pass and runs
+again, and is documented as legacy only.
 
 ---
 

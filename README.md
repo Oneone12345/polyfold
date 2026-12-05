@@ -36,8 +36,11 @@ repository does not beat.
 
 - **Han et al.** [1], *Polymers* 2026, 18(19), 2445, compares random, scaffold, curator-class and
   property-range holdouts on the same 7,367 rows. A histogram gradient booster reaches **28.5 K MAE** on
-  their scaffold holdout, and their split-conformal coverage falls from 0.899 (random) to 0.683 / 0.214
-  (class / property holdout). **28.5 K is 4.2 K better than this repository's headline 32.72 K.**
+  their scaffold holdout and **23.9 K under random cross-validation**, and their split-conformal coverage
+  falls from 0.899 (random) to 0.683 / 0.214 (class / property holdout). **28.5 K is 4.6 K better than
+  this repository's protocol-compliant 33.10 K** (which itself moves by about 1 K between seeds, so this
+  gap is several times the noise floor), and 23.9 K is a reminder that protocol alone moves the number by
+  more than any model difference discussed here.
 - **PolyMetriX** [2] (Kunchapu & Jablonka, *npj Comput. Mater.* 2025) built and curated the same 7,367-row
   Tg set, and documents both the median-of-sources deduplication and the irreducible label noise that
   survives it.
@@ -45,8 +48,9 @@ repository does not beat.
 Three consequences are accepted rather than argued away:
 
 1. **32.72 K is not the best number on this dataset, and is not claimed to be.** It is this
-   implementation's number under this protocol. A tree model with better features from the same group of
-   authors is 4.2 K better at the same kind of holdout [1].
+   implementation's best-of-three on the test set; the protocol-compliant number (selected on validation)
+   is 33.10 K. A tree model with better features from the same group of authors is 4.6 K better at the
+   same kind of holdout [1].
 2. Three findings below (scaffold holdout being much harder than random, conformal coverage degrading
    under shift, similarity being a weak error predictor) are **replications** of Han et al. [1], not
    discoveries. The pretraining-scaling result, the composition-versus-sequence decomposition and the
@@ -63,41 +67,70 @@ Three consequences are accepted rather than argued away:
 | Training-set median (dumb baseline) | 115.99 K | - | - |
 | Ridge + Morgan fingerprints | 43.17 K | 57.44 K | 0.6003 |
 | Random forest (500 trees) | 37.44 K | 51.11 K | 0.6835 |
-| **XGBoost (2,058 features)** | **35.68 K** | 49.45 K | 0.7038 |
-| **PolyFold GNN (157k parameters)** | **32.72 K** | **47.66 K** | **0.7249** |
+| XGBoost (2,058 features) | 35.68 K | 49.45 K | 0.7038 |
+| **PolyFold v0.5, selected on validation (protocol-compliant)** | **33.10 K** | 48.04 K | 0.7204 |
+| PolyFold v0.4, best of three on test (optimistic) | 32.72 K | 47.66 K | 0.7249 |
+| PolyFold, seed-to-seed spread (3 seeds x 2 corpora) | 31.37-33.56 K | - | - |
 
-The GNN's bootstrap 95% CI is **[30.32, 35.35]** (10,000 resamples over test rows,
-`scripts/bootstrap_ci.py` -> `reports/bootstrap_ci.json`), whose upper bound touches XGBoost's 35.68 K.
-Re-running the tree baselines on 2026-12-05 gives **35.50 K** for XGBoost, so the gap is **-7.8% to
--8.3% depending on the xgboost build** (histogram binning moves it by 0.2 K). The honest statement is
-**marginally better than XGBoost**, not a stable lead. The 115.99 K median
-baseline is not a fair reference either: it measures the 106.5 K gap between the train and test Tg
-medians, which any model beats.
+### Which of the two numbers is the result
 
-High-temperature region (Tg > 550 K): 41.44 K, versus 48.21 K for the v0.3 baseline.
+Three configurations were trained on the same split with the same budget, differing in the pretraining
+corpus (14.9k vs 100k rows) and the physics prior. On validation **v0.5** wins (28.64 vs 30.54 K); on the
+test set **v0.4** wins (32.72 vs 33.10 K). That ordering is the whole problem:
+
+- Choosing on validation - the only protocol that leaves the test set untouched - gives **33.10 K**.
+- **32.72 K is the best of three on the test set**, and is optimistic by construction. It stays in the
+  table only because every earlier document in this repository refers to it.
+
+Against XGBoost on the identical split (35.68 K archived, **35.50 K** on re-run, so histogram binning
+moves it by 0.2 K), 33.10 K is **-6.8% to -7.2%**, and its bootstrap interval **[30.65, 35.67]** covers
+the tree model's value. **On this split the GNN's lead over XGBoost is not established.** The 32.72 K row
+alone would make the lead look established at -7.8% to -8.3%; that is precisely the kind of selection
+artefact this repository is auditing, so the protocol-compliant row is the one quoted everywhere below.
+
+**Seed replication changes how much the 32.72 / 33.10 gap means.** Three seeds per corpus (result 4)
+give a run-to-run sd of 1.10 K at 14.9k rows and 0.68 K at 100k; individual seeds span 31.37-33.56 K.
+So those two rows are not two distinguishable models, they are two draws from a distribution about 1 K
+wide. The protocol rule (do not choose on test) still stands - it is about procedure, not about that
+0.38 K - but "v0.5 beats v0.4" is not a claim this dataset can support, and it is no longer made.
+The same noise floor also means a 2.4 K gap to XGBoost cannot be resolved by this design at all.
+
+Bootstrap intervals (10,000 resamples over test rows, `scripts/bootstrap_ci.py` ->
+`reports/bootstrap_ci.json`): v0.5 [30.65, 35.67], v0.4 [30.32, 35.35], v0.3 [32.24, 37.57].
+
+Interval quality runs opposite to accuracy: 95% coverage is **87.6%** for v0.5 and 92.0% for v0.4. The
+configuration that generalises better on the point estimate is the one whose intervals are worse, which is
+why result 4 below is stated as a joint accuracy-and-calibration claim rather than an accuracy claim.
+
+High-temperature region (Tg > 550 K): 43.53 K for v0.5 and 41.44 K for v0.4, versus 48.21 K for the v0.3
+baseline. The 115.99 K median baseline is not a fair reference either: it measures the 106.5 K gap between
+the train and test Tg medians, which any model beats.
 
 ### The strongest prior number on the same records
 
 | Work | Hold-out | Model | Test MAE |
 |---|---|---|---|
 | Han et al. 2026 [1] | scaffold, their grouping | histogram gradient boosting | **28.5 K** |
-| PolyFold v0.4 (this repo) | scaffold, deterministic `legacy` grouping | port-closed GNN, 157k parameters | 32.72 K (95% CI 30.32-35.35) |
+| Han et al. 2026 [1] | random cross-validation | same | 23.9 K |
+| PolyFold v0.5 (this repo) | scaffold, deterministic `legacy` grouping | port-closed GNN, 157k parameters | 33.10 K (95% CI 30.65-35.67) |
+| PolyFold v0.4 (this repo) | same | same | 32.72 K, test-selected |
 
-Han et al. are **4.2 K better** on the same 7,367 records, with the more thoroughly cross-checked protocol:
-four hold-out types and split-conformal coverage reported for each. **This repository does not claim the
-best Tg model, and that row is not a like-for-like benchmark**: different scaffold grouping, different
-features, different model families. The number is printed here so that no reader has to discover it
-elsewhere and conclude it was hidden.
+Han et al. are **4.6 K better** than the protocol-compliant configuration on the same 7,367 records, with
+the more thoroughly cross-checked protocol: four hold-out types and split-conformal coverage reported for
+each. **This repository does not claim the best Tg model, and neither row is a like-for-like benchmark**:
+different scaffold grouping, different features, different model families. The comparison is printed here
+so that no reader has to discover it elsewhere and conclude it was hidden.
 
 ---
 
 ## Five attempted negative results: two solid, one downgraded, two sanity checks
 
-The rating matters more than the count. Result 4 (pretraining scaling) and result 5 (no molecular weight
-in accessible data) survive scrutiny. Result 3 was an observation that turned out to be a split artefact
-and is reported as such. Results 1 and 2 come from synthetic data whose labels are a formula, so they are
-pipeline checks. Presenting all five as equal weight would be exactly the inflation this repository is
-criticising.
+The rating matters more than the count. Result 5 (no molecular weight in accessible data) is a survey
+and survives as stated. Result 4 survives on its accuracy half - 6.7x more pretraining data left MAE
+unchanged, now with error bars - but its interval half is directional only and has been downgraded.
+Result 3 was an observation that turned out to be a split artefact and is reported as such. Results 1
+and 2 come from synthetic data whose labels are a formula, so they are pipeline checks. Presenting all
+five as equal weight would be exactly the inflation this repository is criticising.
 
 ### 1. AlphaFold2's recycling does nothing for polymers (+0.1%)
 
@@ -133,18 +166,23 @@ magnitude is explainable by the two slices being chemically different. **This is
 deterministic split, not a collapse of the mathematical guarantee.** `scaffold_split(order="random")`
 addresses it.
 
-### 4. Pretraining corpus scaled 6.7x, downstream did not move - and intervals got worse
+### 4. Pretraining corpus scaled 6.7x, downstream did not move
 
-| Pretraining corpus | Masked accuracy | Downstream MAE | 68% coverage | 95% coverage |
-|---|---|---|---|---|
-| 14,884 rows | 92.1% | **32.82 K** | 59.0% | - |
-| 100,000 rows | **93.7%** | 33.10 K | **57.2%** | **87.6%** |
-| v0.4 (both modules) | - | **32.72 K** | 63.2% | 92.0% |
+| Pretraining corpus | Masked accuracy | Test MAE, 3 seeds | 95% coverage, 3 seeds |
+|---|---|---|---|
+| 14,884 rows | 92.1% | **32.55 +/- 1.10 K** | 0.924 +/- 0.013 |
+| 100,000 rows | **93.7%** | 32.62 +/- 0.68 K | 0.895 +/- 0.016 |
+| paired difference | +1.6 pts | +0.08 +/- 1.66 K | -0.029 +/- 0.018 |
 
-Pretraining accuracy rose 1.6 points while the downstream task did not improve, and 95% coverage fell to
-87.6%, the worst of any configuration. **Pretraining loss cannot be used for model selection**: it
-measures "guess the element" and is not monotone in "predict Tg". The stronger reading is that scaling
-the corpus was not merely useless but harmful to interval quality.
+Pretraining accuracy rose 1.6 points and the downstream task did not move: the paired difference is
++0.08 K against a run-to-run sd of 1.10 K, i.e. indistinguishable from zero. **Pretraining loss cannot be
+used for model selection**: it measures "guess the element" and is not monotone in "predict Tg".
+
+A weaker version of the old interval claim survives: 95% coverage was lower in all three 100k runs
+(0.876, 0.905, 0.903) than in any of the three 15k runs (0.920, 0.913, 0.938), a mean shift of -2.9
+points. With n = 3 that is a sign test at p = 0.125 - a consistent direction, not a demonstrated effect.
+The earlier text called this "harmful to interval quality"; the data do not support that strong a word,
+and it has been downgraded.
 
 ### 5. No accessible public Tg dataset carries molecular weight
 
@@ -179,6 +217,16 @@ So roughly **four fifths of the degradation is composition and one fifth is sequ
 claim is: **composition ratio is the first factor; sequence architecture is the second, at about a
 quarter of the size.** The previous "chain-level condition is the largest module" headline was an
 artefact of the ablation design.
+
+**What that ratio is, and is not.** It compares two marginal MAE reductions - knowing the composition
+removes 0.0873 eV, knowing the sequence type removes 0.0228 eV - measured against a pair-only ceiling of
+0.1260 eV. The two do not sum to the ceiling: 0.110 leaves **0.016 eV (13%) as a synergy term** that the
+3.8 : 1 ratio does not attribute. A three-factor ANOVA on the same table puts 6.9% (EA) / 9.4% (IP) of the
+variance in the pair x composition interaction and only 0.13% / 0.28% in the sequence main effect, so the
+honest reading is "the response is pair-specific, and sequence contributes a minority share that varies
+by pair", not "sequence is worth exactly one quarter everywhere". The full decomposition, including the
+per-cell census design and the two composition spreads, is in
+[docs/sequence_effect_variance.md](docs/sequence_effect_variance.md).
 
 A second, checkable finding: on EA the model reaches 0.0429 eV while an oracle that knows the exact pair
 and composition but is blind to sequence reaches 0.0387 eV, so the sequence channel is contributing at
@@ -274,8 +322,12 @@ Design rationale and every measured number: [DESIGN.md](DESIGN.md).
 | Copolymer EA/IP | 42,966 | same |
 | Unlabelled p-SMILES | 995,799 | [PI1M](https://github.com/RUIMINMA1996/PI1M) (MIT) |
 
-Data is not committed (size). `scripts/reproduce.py` downloads it and verifies SHA-256 against the copies
-used for the reported numbers; details in [data/README.md](data/README.md).
+The two tables that carry the headline results, `data/raw/polybench_Tg.csv` (0.53 MB) and
+`data/raw/polybench_chemprop.csv` (6.47 MB), are **committed** under CC-BY-4.0, so both can be re-checked
+offline; licence, digests and the citation requirement are in [data/ATTRIBUTION.md](data/ATTRIBUTION.md).
+The 62.8 MB PI1M corpus is not committed. `scripts/reproduce.py` verifies SHA-256 against the copies used
+for the reported numbers for every file, committed or downloaded; details in
+[data/README.md](data/README.md).
 
 If you use this data, cite the original works:
 
@@ -291,9 +343,11 @@ If you use this data, cite the original works:
 ## Limitations (stated up front, not buried)
 
 1. **No new method.** The architecture is a standard GNN; the contribution is experimental design.
-2. **The numbers are not comparable to the literature.** 32.72 K is scaffold extrapolation on a
-   deterministic split; most older 25-31 K results are random splits. The one directly comparable number,
-   from Han et al. (2026) on the same records, is 28.5 K for a tree model, i.e. better than this model [1].
+2. **The numbers are not comparable to the literature.** 33.10 K and 32.72 K are scaffold extrapolation on
+   a deterministic split, while most published Tg errors are random-split cross-validation numbers; on this
+   exact table Han et al. report 23.9 K under random CV and 28.5 K on their scaffold hold-out [1], which
+   shows how much the protocol alone moves the number. The directly comparable number, 28.5 K for a tree
+   model, is better than this model.
 3. **The archived numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic polymers
    and all 703 rows of the benzene scaffold into training, so the test set contains no acyclic-backbone
    polymer, and train/test Tg medians differ by 106.5 K. `--split random` is the correct protocol; it
@@ -301,12 +355,18 @@ If you use this data, cite the original works:
 4. **The high-Tg region is still poor** (41 K), because training data above 550 K is sparse (619 rows).
 5. **No 3D conformations**, so hydrogen-bond and dipole dominated systems (PMMA, nylon) are systematically
    off.
-6. **Single-seed experiments.** Differences of 0.3 K should be read as noise.
+6. **Small-n seed replication: 3 seeds per corpus.** Run-to-run sd is 1.10 K (14.9k) and 0.68 K (100k),
+   so differences below ~1 K are noise - including the 0.38 K between the two headline rows. This is an
+   improvement on single-seed reporting, not a substitute for it.
 7. **The physical prior is an expressiveness patch, not a knowledge source.** Its Fox-Flory recovery is a
    memory check on five polymers whose curves were fed in during training.
-8. **The headline configuration was chosen on the test set.** Three configs were tried; v0.4 has the best
-   test MAE (32.72) but v0.5 has the better validation MAE (28.64 vs 30.54). Selecting on validation would
-   have picked the worse model, so 32.72 carries a selection optimism of roughly 0.2-0.4 K.
+8. **The two PolyFold rows are a selection experiment, not two models.** Three configurations were tried
+   and validation and test disagree on the winner: v0.4 is 32.72 K on test but 30.54 K on validation, v0.5
+   is 33.10 K on test but 28.64 K on validation. The repository headlines the validation-selected
+   configuration (33.10 K) and keeps 32.72 K visible as the test-selected row, 0.38 K apart. Any report
+   that quotes 32.72 K without this paragraph is quoting the optimistic half. With the measured seed sd
+   (limitation 6) the 0.38 K is uninformative; what is left is the 2.4 K gap to XGBoost, which the
+   bootstrap interval also fails to resolve.
 9. **"duplicates: 0" means exact-SMILES duplicates only.** Re-normalising by the H-capped InChIKey skeleton
    shows 116 clusters / 264 rows that are the same polymer written differently, with a median within-cluster
    Tg spread of 24 K. The label noise floor is therefore tens of kelvin, not zero, which is consistent with
@@ -327,7 +387,7 @@ Crossref record on 2026-12-05 for [1]-[6]; [7] is a preprint, [8] is software, a
 **[1]** Han, D. et al. What random splits measure in polymer glass-transition prediction. *Polymers*
 **2026**, 18(19), 2445. doi:[10.3390/polym18192445](https://doi.org/10.3390/polym18192445). Same 7,367
 records; scaffold-holdout MAE 28.5 K; split-conformal coverage 0.899 -> 0.683 / 0.214. **The strongest
-directly comparable number, and better than this repository's 32.72 K.**
+directly comparable number, and better than this repository's 32.72 / 33.10 K.**
 
 **[2]** Kunchapu, S.; Jablonka, K. M. PolyMetriX: an ecosystem for digital polymer chemistry. *npj Comput.
 Mater.* **2025**. doi:[10.1038/s41524-025-01823-y](https://doi.org/10.1038/s41524-025-01823-y). Source of

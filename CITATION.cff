@@ -3,13 +3,13 @@ message: "If you use this code or the negative results, please cite it as below.
 title: "PolyFold: a negative-results study of AlphaFold2-style modelling for polymers"
 abstract: >-
   A reproducible glass-transition-temperature baseline for polymers with a scaffold hold-out
-  evaluation protocol, together with five negative results on transferring AlphaFold2 methodology
-  (recycling, MSA, conformal calibration, corpus scaling, degree-of-polymerisation availability)
-  and one positive result with its confound resolved (composition versus sequence architecture
-  in copolymer EA/IP prediction).
+  evaluation protocol and three-seed replication (test MAE 33.1 K +/- 1.1 K), together with five
+  attempted negative results on transferring AlphaFold2 methodology (recycling, MSA, conformal
+  calibration, corpus scaling, degree-of-polymerisation availability) and one positive result with
+  its confound resolved (composition versus sequence architecture in copolymer EA/IP prediction).
 authors:
   - name: "Oneone12345"
-version: "0.6.3"
+version: "0.7.0"
 date-released: "2026-12-05"
 doi: "10.5281/zenodo.24860457"
 url: "https://doi.org/10.5281/zenodo.24860457"
