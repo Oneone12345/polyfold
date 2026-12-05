@@ -91,7 +91,13 @@ def main() -> None:
     ap.add_argument("--smiles", type=str)
     ap.add_argument("--n", type=int, default=0, help="degree of polymerisation; 0 = unknown")
     ap.add_argument("--csv", type=str)
-    ap.add_argument("--model", type=str, default=os.path.join("checkpoints", "model.pt"))
+    ap.add_argument(
+        "--model",
+        type=str,
+        default=os.path.join("checkpoints", "model_v04.pt"),
+        help="headline checkpoint; a fresh clone has no checkpoints - run scripts.reproduce "
+        "and pass --model checkpoints/model_reproduced.pt",
+    )
     args = ap.parse_args()
     n = args.n if args.n and args.n > 0 else None
 

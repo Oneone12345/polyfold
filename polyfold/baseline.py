@@ -78,7 +78,12 @@ def read_gnn_mae(path: str) -> Optional[float]:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Classical baselines on the polymer Tg split.")
     ap.add_argument("--data", type=str, default="data/raw/polybench_Tg.csv")
-    ap.add_argument("--gnn-report", type=str, default="reports/real_metrics.json")
+    ap.add_argument(
+        "--gnn-report",
+        type=str,
+        default="reports/real_metrics_v04.json",
+        help="the headline model's report; pass another file to compare against a different run",
+    )
     ap.add_argument(
         "--split", type=str, default=DEFAULT_SPLIT_ORDER, choices=["legacy", "random"]
     )
