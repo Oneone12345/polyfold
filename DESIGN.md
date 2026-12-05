@@ -19,9 +19,9 @@ about 1 K, so those two rows are one band, not two models). But real data also e
 structural defects, the worst of which is not a modelling problem at all: **the entire public polymer
 dataset ecosystem omits the degree of polymerisation**. A serious system therefore cannot be built by
 using a bigger network; it has to be built from a data contract, missingness-aware training, and
-per-scenario evaluation. The largest term in the project is not the model: the same code scores 23.2-24.9 K
-on a random scaffold split and 33.1 K on the archived deterministic one, and the GNN-versus-XGBoost gap
-flips sign between the two (section 14.8).
+per-scenario evaluation. The largest term in the project is not the model: the same code scores 23.2-30.1 K
+across three random scaffold draws and 33.1 K on the archived deterministic one - a 9.9 K spread from the
+draw alone - while the GNN-versus-XGBoost gap stays inside 2.6 K and changes sign (section 14.8).
 
 ---
 
@@ -698,7 +698,7 @@ established**. That is now the stated conclusion; the earlier -8.3% was the arte
 winner. With the seed spread of section 12.1 (sd 1.10 K at 14.9k, 0.68 K at 100k), the 2.4 K gap is not
 resolvable by this design either.
 
-### 14.8 The recommended protocol moves the number by 10 K (added in v0.8.0)
+### 14.8 The recommended protocol moves the number by 10 K, and so does the draw (v0.8.0, extended)
 
 Section 14.1 admits the archived split is deterministic and puts the two largest scaffold groups in
 training. Running the recommended ordering (`--split random --split-seed 0`, split held fixed across
@@ -707,30 +707,40 @@ initialisations) gives:
 | Run | Val MAE | Test MAE | Test 95% coverage | Test scaffolds |
 |---|---|---|---|---|
 | legacy, v0.5 | 28.64 K | 33.10 K | 87.6% | 736 (all singletons) |
-| random, seed 0 | 32.53 K | **23.20 K** | 99.6% | 429 |
-| random, seed 1 | 31.73 K | 24.89 K | 99.2% | 429 |
-| XGBoost, random split | - | **22.88 K** | - | 429 |
+| random, split seed 0, init 0 | 32.53 K | **23.20 K** | 99.6% | 429 |
+| random, split seed 0, init 1 | 31.73 K | 24.89 K | 99.2% | 429 |
+| random, split seed 1 | - | 25.26 K | - | 367 |
+| random, split seed 2 | - | 30.07 K | - | 386 |
+| XGBoost, split seed 0 | - | **22.88 K** | - | 429 |
 
-Random forest 25.77 K and Ridge 28.93 K on the same split (`reports/baseline_random.json`).
+Random forest 25.77 / 30.92 / 33.29 K and Ridge 28.93 K on the same draws (`reports/baseline_random*.json`).
+Aggregate: `scripts/split_draws.py` -> `reports/split_draws.json`.
 
-Four consequences:
+Five consequences:
 
 1. **Protocol is the dominant term**: ~10 K, an order of magnitude above the 1 K seed sd. The legacy test
    set is 736 singleton scaffolds, i.e. every test molecule is a unique Murcko group - a harder exam than
    a random group split, where 705 rows come from 429 groups.
-2. **The GNN-versus-XGBoost gap flips sign across protocols**: +2.4 K in the GNN's favour on the legacy
-   split (33.10 vs 35.50, interval [30.65, 35.67] covers the tree), -0.3 to -2.0 K against it on the
-   random split (23.20 / 24.89 vs 22.88). The -7% to -8% quoted in v0.5-v0.7 is withdrawn as a
-   protocol-and-selection artefact; no architecture advantage is claimed in either direction.
-3. **Validation and test disagree by 9 K inside one random split**, so early stopping on a 768-row
+2. **The draw is as large as the protocol.** Holding architecture, features and budget fixed and changing
+   only the Murcko-group shuffle moves the same model from 23.20 K to 30.07 K, a 9.90 K spread. A single
+   random split is one sample from the distribution of splits; reporting one draw as "the" random-split
+   number understates the uncertainty by an order of magnitude relative to the seed sd.
+3. **The GNN-versus-XGBoost gap is smaller than either and changes sign**: -2.58 K on the legacy ordering
+   (33.10 vs 35.50, interval [30.65, 35.67] covers the tree), +0.33 K on split seed 0, -0.78 K on seed 1,
+   -1.01 K on seed 2. The -7% to -8% quoted in v0.5-v0.7 is withdrawn as a protocol-and-selection artefact;
+   no architecture advantage is claimed in either direction, and the earlier v0.8.0 wording that the sign
+   "follows the protocol" is itself withdrawn - it followed one draw per protocol.
+4. **Validation and test disagree by 9 K inside one random split**, so early stopping on a 736-768 row
    validation draw is itself noisy; the reported test numbers are chosen by that rule and inherit its
    variance.
-4. **Coverage inverts** (87.6% legacy vs 99.6% random) because q95 is fitted on a validation draw that is
+5. **Coverage inverts** (87.6% legacy vs 99.6% random) because q95 is fitted on a validation draw that is
    harder than the test draw. Coverage here is a statement about split composition first and model
    calibration second.
 
-Both protocols are archived; `scripts/verify_artifacts.py` now re-derives all seven checkpoints, including
-the two random-split ones.
+Both protocols are archived; `scripts/verify_artifacts.py` re-derives the seven checkpoints, including the
+two random-split ones. The two extra draws (split seeds 1 and 2) are archived as JSON only: their weights
+are not committed, so they are reproducible by rerunning the documented command rather than by
+`verify_artifacts.py`. Stating that limit is cheaper than pretending the check covers them.
 
 ### 14.7 The physical-prior "step" mode crashed (fixed in v0.7.0)
 
