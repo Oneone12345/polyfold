@@ -6,9 +6,10 @@
 
 Archived on Zenodo. The concept DOI [10.5281/zenodo.24860457](https://doi.org/10.5281/zenodo.24860457)
 always resolves to the latest archived release, so cite that one; per-version DOIs are listed under
-[Releases](https://github.com/Oneone12345/polyfold/releases) (v0.6.0 is
-[10.5281/zenodo.24861914](https://doi.org/10.5281/zenodo.24861914)). The 2026-12-05 audit corrections
-are in v0.6.0 onward and are documented in [docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
+[Releases](https://github.com/Oneone12345/polyfold/releases) (v0.7.0 is
+[10.5281/zenodo.24864119](https://doi.org/10.5281/zenodo.24864119)). The 2026-12-05 audit corrections
+are in v0.6.0 onward, the two-protocol results in v0.8.0, and both are documented in
+[docs/audit_2026-12-05.md](docs/audit_2026-12-05.md).
 
 What this repository contains: a reproducible glass-transition-temperature baseline, six attempted
 negative results (graded individually, not pooled into a count), and an evaluation protocol strict
@@ -16,8 +17,8 @@ enough to contradict its own headline numbers.
 
 **Current headline, stated with its error bar:** 33.1 K test MAE on the archived deterministic split and
 23.2-24.9 K on a random scaffold split, with a seed sd of about 1 K and a split-protocol swing of about
-10 K. XGBoost is 2.4 K worse on the deterministic split (interval covers the gap) and 0.3-2.0 K better
-on the random split, so no architecture advantage is claimed in either direction.
+10 K. XGBoost is 2.4 K worse on the deterministic split (interval covers the gap) and 0.3-2.0 K better on
+the random split, so no architecture advantage is claimed in either direction.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
 > (message passing [5], conditioning vectors, Gaussian NLL, conformal prediction [7]). The contribution
@@ -36,8 +37,8 @@ on the random split, so no architecture advantage is claimed in either direction
 
 ## Where this sits in the literature
 
-Two works should be read before anything here is read as new [1,2], and both of them report numbers this
-repository does not beat.
+Two works should be read before anything here is read as new [1,2], and neither reports a number this
+repository clearly beats.
 
 - **Han et al.** [1], *Polymers* 2026, 18(19), 2445, compares random, scaffold, curator-class and
   property-range holdouts on the same 7,367 rows. A histogram gradient booster reaches **28.5 K MAE** on
@@ -117,9 +118,9 @@ Two consequences, and both weaken the case for this model rather than strengthen
    A Tg error without its split protocol is uninterpretable, which is the thesis of this repository.
 2. **The GNN-versus-XGBoost gap flips sign across the two protocols.** The GNN is 2.4 K better on the
    legacy split (interval covers the tree) and 0.3 / 2.0 K worse on the random split at seeds 0 / 1. The
-   quoted in earlier versions was a test-selected GNN run compared against a test set made entirely of
-   singleton scaffolds, which penalises the tree more than the GNN. That comparison is withdrawn as of
-   v0.7.0 and replaced by this table.
+   -7% quoted in earlier versions was a test-selected GNN run compared against a test set made entirely
+   of singleton scaffolds, which penalises the tree more than the GNN. That comparison is withdrawn as of
+   v0.7.0 and replaced by this table; no architecture advantage is claimed in either direction.
 
 One side observation is worth the space: **calibration inverts**. On the harder legacy test set 95%
 coverage is 87.6% (under-covered); on the easier random test set it is 99.6% (over-covered), because q95
@@ -157,15 +158,15 @@ they were hidden.
 
 ---
 
-## Six attempted negative results: one solid, one survey, two downgraded, two sanity checks
+## Six attempted results, graded: two hold up, two are partial, two are sanity checks
 
-The rating matters more than the count. Result 5 (no molecular weight in accessible data) is a survey and
-survives as stated. Result 4 survives on its accuracy half - 6.7x more pretraining data left MAE
-unchanged, now with error bars - but its interval half is directional only and has been downgraded.
-Result 6 is a direct architecture comparison whose sign flips with the split protocol.
-Result 3 was an observation that turned out to be a split artefact and is reported as such.
-Results 1 and 2 come from synthetic data whose labels are a formula, so they are pipeline checks.
-Presenting all six as equal weight would be exactly the inflation this repository is criticising.
+The rating matters more than the count. Result 5 (no molecular weight in accessible data) is a survey of
+four accessible sources and result 6 is a direct architecture comparison; both hold up as stated. Result
+4 holds on its accuracy half - 6.7x more pretraining data left MAE unchanged, now with error bars - while
+its interval half is directional only and has been downgraded. Result 3 was an observation that turned
+out to be a split artefact and is reported as such. Results 1 and 2 come from synthetic data whose labels
+are a formula, so they are pipeline checks. Pooling all six into one count would be exactly the inflation
+this repository is criticising.
 
 ### 1. AlphaFold2's recycling does nothing for polymers (+0.1%)
 
@@ -230,14 +231,14 @@ Tg values, and why oligomer behaviour is a blank spot.
 
 ### 6. The GNN's advantage does not survive a change of split
 
-The GNN is 2.4 K better than XGBoost on the legacy split (33.10 vs 35.50, interval covering the tree)
-and 0.3-2.0 K worse on the random split (23.20 / 24.89 vs 22.88). Five GNN seeds, two protocols,
-and the sign of the effect follows the protocol. That is the honest summary: the architecture choice
-is worth less than the split choice here, and no GNN-beats-trees claim is made in either direction.
+The GNN is 2.4 K better than XGBoost on the legacy split (33.10 vs 35.50, bootstrap interval
+[30.65, 35.67] covers the tree) and 0.3-2.0 K worse on the random split (23.20 / 24.89 vs 22.88). Five
+GNN seeds across two protocols, and the sign of the effect follows the protocol. That is the honest
+summary: on this table the architecture choice is worth less than the split choice, and no "GNN beats
+trees" claim is made in either direction.
 
-*Strength of evidence*: direct measurement on the same split with the same features. The one caveat is
-that only one tree build was measured per protocol, and histogram binning moves XGBoost by about 0.2 K
-between builds.
+*Strength of evidence*: direct measurement on both splits with the same features. The caveat is that one
+tree build was measured per protocol, and histogram binning moves XGBoost by about 0.2 K between builds.
 
 ---
 
@@ -302,6 +303,11 @@ artifacts are never overwritten by a re-run. On Windows, if the tree baselines a
 violation (`0xC0000005`), the OpenMP runtimes of numpy / scikit-learn / xgboost are colliding: set
 `OMP_NUM_THREADS=2` first. It does not change the numbers.
 
+If you are reviewing this repository rather than using it, read
+[docs/reviewer_guide.md](docs/reviewer_guide.md): it lists the five checks worth running, the expected
+output of each, and the claims that are deliberately not made. Step 1 works offline in about two minutes
+because the data tables and all seven checkpoints are committed.
+
 Single-molecule inference:
 
 ```bash
@@ -346,13 +352,16 @@ polyfold/
 scripts/
   reproduce.py         one-command reproduction with SHA-256 verification (writes *_reproduced artifacts)
   seq_variance.py      variance decomposition of the copolymer DFT table
+  seed_variance.py     aggregates the per-seed reports into mean +/- sd
   bootstrap_ci.py      bootstrap CI for test MAE (source of the interval quoted above)
   verify_artifacts.py  re-derives every archived metric from its checkpoint and fails on any drift
 
 docs/
   sequence_effect_variance.md    what the +233% actually measures
+  reviewer_guide.md              the five checks to run, expected output, withdrawn claims
 
 reports/               archived result artifacts (JSON), see reports/README.md
+checkpoints/           the seven models behind the reported numbers (committed on purpose)
 tests/                 smoke tests
 ```
 
@@ -378,7 +387,8 @@ for the reported numbers for every file, committed or downloaded; details in
 If you use this data, cite the original works:
 
 - PolyMetriX [2]: the curated Tg table is distributed under **CC-BY-4.0** (code under MIT); this
-  repository redistributes none of it and downloads it at run time.
+  repository redistributes that table under the same licence, with attribution, row counts and SHA-256 in
+  [data/ATTRIBUTION.md](data/ATTRIBUTION.md).
 - PI1M [3]: code MIT.
 - Fox-Flory constants [4,9]: poly(Sty), poly(MMA), poly(tBA) are taken from Fig. 7 of [9]; the PVAc and
   PLLA constants are lower-confidence secondary values and are used only as a weak regulariser.
@@ -422,7 +432,7 @@ If you use this data, cite the original works:
    PolyMetriX's own analysis of the same table [2].
 10. **Archived JSON artifacts are not byte-identical to their producing run.** Non-ASCII keys were
     translated to English on 2026-12-05; no numeric value changed, and `scripts/verify_artifacts.py`
-    re-derives every reported metric from its checkpoint to prove it (7/7 checkpoints reproduce exactly). A reviewer checklist with expected outputs, the five known weaknesses and the three withdrawn claims is in [docs/reviewer_guide.md](docs/reviewer_guide.md)..
+    re-derives every reported metric from its checkpoint to prove it (7/7 checkpoints reproduce exactly).
 
 A full list of corrected claims and fixed defects is in [DESIGN.md section 14](DESIGN.md).
 
