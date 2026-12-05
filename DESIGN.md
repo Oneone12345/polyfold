@@ -20,8 +20,8 @@ structural defects, the worst of which is not a modelling problem at all: **the 
 dataset ecosystem omits the degree of polymerisation**. A serious system therefore cannot be built by
 using a bigger network; it has to be built from a data contract, missingness-aware training, and
 per-scenario evaluation. The largest term in the project is not the model: the same code scores 23.2-24.9 K
-on a random scaffold split and 33.1 K on the archived deterministic one, and XGBoost is at least as good
-under both (section 14.8).
+on a random scaffold split and 33.1 K on the archived deterministic one, and the GNN-versus-XGBoost gap
+flips sign between the two (section 14.8).
 
 ---
 
@@ -718,9 +718,10 @@ Four consequences:
 1. **Protocol is the dominant term**: ~10 K, an order of magnitude above the 1 K seed sd. The legacy test
    set is 736 singleton scaffolds, i.e. every test molecule is a unique Murcko group - a harder exam than
    a random group split, where 705 rows come from 429 groups.
-2. **The GNN-versus-XGBoost gap flips sign across protocols**: +2.4 K for the GNN on the legacy split (33.10 vs 35.50, interval
-   covers the tree; 22.88 vs 23.20 / 24.89). The -7% to -8% quoted in v0.5-v0.7 is withdrawn as a
-   protocol-and-selection artefact, not a model result.
+2. **The GNN-versus-XGBoost gap flips sign across protocols**: +2.4 K in the GNN's favour on the legacy
+   split (33.10 vs 35.50, interval [30.65, 35.67] covers the tree), -0.3 to -2.0 K against it on the
+   random split (23.20 / 24.89 vs 22.88). The -7% to -8% quoted in v0.5-v0.7 is withdrawn as a
+   protocol-and-selection artefact; no architecture advantage is claimed in either direction.
 3. **Validation and test disagree by 9 K inside one random split**, so early stopping on a 768-row
    validation draw is itself noisy; the reported test numbers are chosen by that rule and inherit its
    variance.
