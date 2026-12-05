@@ -1,11 +1,37 @@
-"""共聚物链级模型（CopoNet）。
+"""Copolymer chain-level model (CopoNet).
 
-要验证的设计主张：**序列结构本身就是信息**。
-同一个单体对，做成交替、嵌段、无规共聚物，EA 能差 0.45 eV。
-如果模型拿不到 poly_type / fracA，它就不可能区分这三者——这正好可以用消融证明。
+The design claim under test: **sequence architecture is information in itself.**
+For a fixed monomer pair, making an alternating, random or block copolymer can
+move the electron affinity by several tenths of an eV.
 
-结构上这是「类 Evoformer 成对表征」的雏形：
-两个单体各自编码 → 拼成对表征 [zA, zB, |zA−zB|, zA⊙zB] → 与链级条件一起过 MLP。
+Structure: a sketch of an Evoformer-style pair representation. Two monomers are
+encoded separately, combined into a pair representation
+``[zA, zB, |zA - zB|, zA * zB]``, and passed through an MLP together with a
+chain-level condition vector.
+
+IMPORTANT - what "no chain" removes
+-----------------------------------
+The chain vector is ``[fracA, fracB, onehot(3)]``. With ``use_chain=False`` the
+model loses **both** composition and sequence type at once, while the symmetric
+pair representation cannot tell "A is 80%" from "B is 80%". The resulting
+degradation therefore measures composition + sequence together, and cannot be
+attributed to sequence alone.
+
+To separate them, use ``chain_mode``:
+
+===========  ==========================  =====
+chain_mode   information available         dim
+===========  ==========================  =====
+``both``     composition + sequence type      5
+``comp``     composition only                2
+``type``     sequence type only              3
+``none``     neither (legacy no_chain)       0
+===========  ==========================  =====
+
+A variance decomposition of the underlying DFT table (see
+``docs/sequence_effect_variance.md``) attributes roughly 4/5 of the degradation
+to composition and 1/5 to sequence type, so ``comp`` is the informative ablation
+and ``type`` prices the sequence label on its own.
 """
 
 from __future__ import annotations
@@ -27,6 +53,7 @@ from .model import MPBlock, segment_sum
 
 TASKS = ("ea", "ip")
 POLY_TYPES = ("alternating", "random", "block")
+CHAIN_MODES = {"both": 5, "comp": 2, "type": 3, "none": 0}
 
 
 @dataclass
@@ -37,7 +64,11 @@ class CopoSample:
     targets: Dict[str, float]
 
 
-def load_copo(path: str, limit: int = 10000, seed: int = 0) -> Dict[str, List[CopoSample]]:
+def load_copo(path: str, limit: int = 0, seed: int = 0) -> Dict[str, List[CopoSample]]:
+    """Load the copolymer table and split it by monomer pair (no leakage).
+
+    ``limit=0`` uses every row (the archived metrics used all 42,966).
+    """
     rows: List[Dict] = []
     with open(path, newline="", encoding="utf-8", errors="replace") as f:
         for r in csv.DictReader(f):
@@ -65,7 +96,9 @@ def load_copo(path: str, limit: int = 10000, seed: int = 0) -> Dict[str, List[Co
         if pt not in POLY_TYPES:
             continue
         fA, fB = float(r["fracA"]), float(r["fracB"])
-        chain = np.array([fA, fB] + [1.0 if pt == t else 0.0 for t in POLY_TYPES], dtype=np.float32)
+        chain = np.array(
+            [fA, fB] + [1.0 if pt == t else 0.0 for t in POLY_TYPES], dtype=np.float32
+        )
         key = "|".join(sorted([r["monoA"], r["monoB"]]))
         groups.setdefault(key, []).append(CopoSample(ga, gb, chain, {"ea": ea, "ip": ip}))
 
@@ -82,7 +115,7 @@ def load_copo(path: str, limit: int = 10000, seed: int = 0) -> Dict[str, List[Co
 
 
 def collate_copo(samples: List[CopoSample]) -> Dict[str, torch.Tensor]:
-    def one(gs, key):
+    def one(gs):
         xs, eis, ets, batch = [], [], [], []
         off = 0
         for bi, g in enumerate(gs):
@@ -92,11 +125,15 @@ def collate_copo(samples: List[CopoSample]) -> Dict[str, torch.Tensor]:
             ets.append(et)
             batch.append(torch.full((x.size(0),), bi, dtype=torch.long))
             off += x.size(0)
-        return {"x": torch.cat(xs), "edge_index": torch.cat(eis, dim=1),
-                "edge_type": torch.cat(ets), "batch": torch.cat(batch)}
+        return {
+            "x": torch.cat(xs),
+            "edge_index": torch.cat(eis, dim=1),
+            "edge_type": torch.cat(ets),
+            "batch": torch.cat(batch),
+        }
 
-    ba = one([s.ga for s in samples], "a")
-    bb = one([s.gb for s in samples], "b")
+    ba = one([s.ga for s in samples])
+    bb = one([s.gb for s in samples])
     out = {"a": ba, "b": bb, "chain": torch.tensor(np.stack([s.chain for s in samples]))}
     for t in TASKS:
         out[t] = torch.tensor([s.targets[t] for s in samples], dtype=torch.float32)
@@ -104,21 +141,43 @@ def collate_copo(samples: List[CopoSample]) -> Dict[str, torch.Tensor]:
 
 
 class CopoNet(nn.Module):
-    def __init__(self, hidden: int = 64, layers: int = 3, use_chain: bool = True):
+    def __init__(
+        self,
+        hidden: int = 64,
+        layers: int = 3,
+        use_chain: bool = True,
+        chain_mode: str | None = None,
+    ):
         super().__init__()
+        if chain_mode is None:
+            chain_mode = "both" if use_chain else "none"
+        if chain_mode not in CHAIN_MODES:
+            raise ValueError(f"chain_mode must be one of {sorted(CHAIN_MODES)}")
         self.hidden = hidden
-        self.use_chain = use_chain
+        self.chain_mode = chain_mode
         self.emb = nn.Linear(ATOM_DIM, hidden)
         self.edge_emb = nn.Embedding(BOND_DIM, hidden)
         self.blocks = nn.ModuleList([MPBlock(hidden) for _ in range(layers)])
-        chain_dim = 5 if use_chain else 0
         self.pair = nn.Sequential(
-            nn.Linear(4 * hidden + chain_dim, hidden),
+            nn.Linear(4 * hidden + CHAIN_MODES[chain_mode], hidden),
             nn.SiLU(),
             nn.Linear(hidden, hidden),
             nn.SiLU(),
         )
         self.head = nn.Linear(hidden, 2 * len(TASKS))
+
+    @property
+    def use_chain(self) -> bool:
+        return self.chain_mode != "none"
+
+    def _chain_slice(self, chain: torch.Tensor) -> torch.Tensor | None:
+        if self.chain_mode == "both":
+            return chain
+        if self.chain_mode == "comp":
+            return chain[:, :2]
+        if self.chain_mode == "type":
+            return chain[:, 2:]
+        return None
 
     def encode(self, b) -> torch.Tensor:
         h = self.emb(b["x"])
@@ -130,8 +189,9 @@ class CopoNet(nn.Module):
     def forward(self, batch) -> Dict[str, torch.Tensor]:
         za, zb = self.encode(batch["a"]), self.encode(batch["b"])
         feat = [za, zb, (za - zb).abs(), za * zb]
-        if self.use_chain:
-            feat.append(batch["chain"])
+        chain = self._chain_slice(batch["chain"])
+        if chain is not None:
+            feat.append(chain)
         h = self.pair(torch.cat(feat, dim=-1))
         o = self.head(h)
         return {t: (o[:, 2 * i], o[:, 2 * i + 1].clamp(-8, 8)) for i, t in enumerate(TASKS)}
@@ -140,7 +200,13 @@ class CopoNet(nn.Module):
 def train(model, tr, va, epochs: int, batch: int, lr: float, seed: int = 0):
     torch.manual_seed(seed)
     np.random.seed(seed)
-    stats = {t: (float(np.mean([s.targets[t] for s in tr])), float(np.std([s.targets[t] for s in tr]))) for t in TASKS}
+    stats = {
+        t: (
+            float(np.mean([s.targets[t] for s in tr])),
+            float(np.std([s.targets[t] for s in tr])),
+        )
+        for t in TASKS
+    }
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epochs, 1))
     best = (1e9, None)
@@ -155,8 +221,10 @@ def train(model, tr, va, epochs: int, batch: int, lr: float, seed: int = 0):
             for t in TASKS:
                 mu, lv = out[t]
                 y = (b[t] - stats[t][0]) / stats[t][1]
-                # 消融关注准确度而非校准，用 MSE 更稳：
-                # NLL 在「同输入不同标签」的配置下会把 logvar 推向极值并放大梯度
+                # MAE is the reported metric and this ablation is about accuracy,
+                # not calibration: MSE is the more stable objective here. Under NLL,
+                # "same input, different label" configurations push logvar to its
+                # clamp and inflate the gradient.
                 loss = loss + ((mu - y) ** 2).mean()
             opt.zero_grad()
             loss.backward()
@@ -167,7 +235,7 @@ def train(model, tr, va, epochs: int, batch: int, lr: float, seed: int = 0):
             mae = evaluate(model, va, stats)
             if mae < best[0]:
                 best = (mae, {k: v.clone() for k, v in model.state_dict().items()})
-            print(f"    epoch {ep:2d}  val 平均标准化 MAE {mae:.4f}")
+            print(f"    epoch {ep:2d}  val mean standardised MAE {mae:.4f}")
     if best[1]:
         model.load_state_dict(best[1])
     return stats, best[0]
@@ -191,70 +259,111 @@ def evaluate(model, samples, stats) -> float:
 
 def report(model, samples, stats, tag: str) -> Dict:
     p = predict(model, samples, stats)
-    res = {}
+    res: Dict = {}
     for t in TASKS:
         y = np.array([s.targets[t] for s in samples])
-        res[t] = {"mae": float(np.mean(np.abs(p[t] - y))), "rmse": float(np.sqrt(np.mean((p[t] - y) ** 2)))}
-    # 按序列类型拆开，看模型是否真的区分三种序列
+        res[t] = {
+            "mae": float(np.mean(np.abs(p[t] - y))),
+            "rmse": float(np.sqrt(np.mean((p[t] - y) ** 2))),
+        }
+    # Break the error down by sequence type: does the model actually separate them?
     by_type = {}
     for k, pt in enumerate(POLY_TYPES):
         m = np.array([s.chain[2 + k] > 0.5 for s in samples])
         if m.sum() > 0:
             by_type[pt] = {
-                t: float(np.mean(np.abs(p[t][m] - np.array([s.targets[t] for s in samples])[m]))) for t in TASKS
+                t: float(np.mean(np.abs(p[t][m] - np.array([s.targets[t] for s in samples])[m])))
+                for t in TASKS
             }
     res["by_type"] = by_type
     res["n"] = len(samples)
+    res["chain_mode"] = model.chain_mode
     return res
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--rows", type=int, default=10000)
+    ap = argparse.ArgumentParser(description="Copolymer chain-condition ablation.")
+    ap.add_argument("--rows", type=int, default=0, help="0 = use every row")
     ap.add_argument("--epochs", type=int, default=18)
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--hidden", type=int, default=64)
     ap.add_argument("--layers", type=int, default=3)
     ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument(
+        "--modes",
+        type=str,
+        default="both,none",
+        help="comma-separated subset of both,comp,type,none",
+    )
     args = ap.parse_args()
 
     if not HAS_RDKIT:
-        raise SystemExit("需要 RDKit")
+        raise SystemExit("RDKit is required")
+
+    modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    for m in modes:
+        if m not in CHAIN_MODES:
+            raise SystemExit(f"unknown chain mode {m!r}")
 
     t0 = time.time()
     ds = load_copo("data/raw/polybench_chemprop.csv", limit=args.rows)
     tr, va, te = ds["train"], ds["val"], ds["test"]
-    print(f"共聚物样本：train {len(tr)} / val {len(va)} / test {len(te)}（按单体对分组，无泄漏）")
+    print(
+        f"copolymer samples: train {len(tr)} / val {len(va)} / test {len(te)} "
+        f"(grouped by monomer pair, no leakage)"
+    )
 
     results = {}
-    for tag, use_chain in (("with_chain", True), ("no_chain", False)):
-        print(f"\n--- {tag} ---")
-        model = CopoNet(args.hidden, args.layers, use_chain=use_chain)
+    for mode in modes:
+        print(f"\n--- chain_mode={mode} ---")
+        model = CopoNet(args.hidden, args.layers, chain_mode=mode)
         n_par = sum(p.numel() for p in model.parameters())
         stats, bv = train(model, tr, va, args.epochs, args.batch, args.lr)
-        r = report(model, te, stats, tag)
+        r = report(model, te, stats, mode)
         r["n_params"] = n_par
         r["best_val"] = bv
-        results[tag] = r
-        print(f"  测试 MAE  EA {r['ea']['mae']:.4f} eV   IP {r['ip']['mae']:.4f} eV")
-        print(f"  按序列: " + "  ".join(f"{k} EA {v['ea']:.3f}" for k, v in r["by_type"].items()))
-        if use_chain:
-            torch.save({"state_dict": model.state_dict(), "stats": stats,
-                        "config": {"hidden": args.hidden, "layers": args.layers, "use_chain": True}},
-                       "checkpoints/copo.pt")
+        results[mode] = r
+        print(f"  test MAE  EA {r['ea']['mae']:.4f} eV   IP {r['ip']['mae']:.4f} eV")
+        print("  by sequence: " + "  ".join(f"{k} EA {v['ea']:.3f}" for k, v in r["by_type"].items()))
+        if mode == "both":
+            os.makedirs("checkpoints", exist_ok=True)
+            torch.save(
+                {
+                    "state_dict": model.state_dict(),
+                    "stats": stats,
+                    "config": {
+                        "hidden": args.hidden,
+                        "layers": args.layers,
+                        "chain_mode": "both",
+                    },
+                },
+                "checkpoints/copo.pt",
+            )
 
-    base = results["with_chain"]
-    ab = results["no_chain"]
-    print("\n=== 链级条件消融（测试集 MAE, eV）===")
-    for t in TASKS:
-        d = (ab[t]["mae"] - base[t]["mae"]) / base[t]["mae"] * 100
-        print(f"  {t.upper()}: 有链级 {base[t]['mae']:.4f}  无链级 {ab[t]['mae']:.4f}  退化 {d:5.1f}%")
+    if "both" in results:
+        base = results["both"]
+        print("\n=== chain-condition ablation (test MAE, eV) ===")
+        for mode in modes:
+            if mode == "both":
+                continue
+            ab = results[mode]
+            for t in TASKS:
+                d = (ab[t]["mae"] - base[t]["mae"]) / base[t]["mae"] * 100
+                print(
+                    f"  {t.upper()}: both {base[t]['mae']:.4f}  {mode} {ab[t]['mae']:.4f}  "
+                    f"degradation {d:5.1f}%"
+                )
 
     os.makedirs("reports", exist_ok=True)
     with open("reports/copo_metrics.json", "w", encoding="utf-8") as f:
-        json.dump({"results": results, "n": {k: len(v) for k, v in ds.items()},
-                   "time_sec": round(time.time() - t0, 1)}, f, ensure_ascii=False, indent=2)
-    print(f"\n用时 {round(time.time()-t0,1)}s")
+        json.dump(
+            {"results": results, "n": {k: len(v) for k, v in ds.items()},
+             "time_sec": round(time.time() - t0, 1)},
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+    print(f"\nelapsed {round(time.time()-t0,1)}s")
 
 
 if __name__ == "__main__":
