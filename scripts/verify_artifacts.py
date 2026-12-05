@@ -8,7 +8,7 @@ numbers from the checkpoints and fails loudly if any of them moved.
 
 Usage:
     python -m scripts.verify_artifacts
-Exit code 0 = every field matches, 1 = at least one mismatch, 2 = nothing verified.
+Exit code 0 = every field matches, 1 = at least one mismatch.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 
