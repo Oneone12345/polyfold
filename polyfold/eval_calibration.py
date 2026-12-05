@@ -93,7 +93,13 @@ def summarise(y, mu, wrap68, wrap95) -> Dict[str, float]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Global vs partitioned conformal calibration.")
-    ap.add_argument("--model", type=str, default="checkpoints/model.pt")
+    ap.add_argument(
+        "--model",
+        type=str,
+        default="checkpoints/model_v04.pt",
+        help="default is the headline (v0.4) checkpoint; the archived calibration_binned.json "
+        "came from checkpoints/model_real.pt (v0.3)",
+    )
     ap.add_argument("--data", type=str, default="data/raw/polybench_Tg.csv")
     ap.add_argument("--bins", type=int, default=4)
     ap.add_argument("--min-size", type=int, default=120)

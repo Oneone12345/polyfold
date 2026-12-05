@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from typing import Dict, List, Tuple
+import os
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from rdkit import Chem, RDLogger
@@ -89,9 +90,33 @@ def similarity_calibration(
     }
 
 
+def read_q68(model_path: str) -> Optional[float]:
+    """Conformal q68 written next to the checkpoint by train_real.py.
+
+    Returns None rather than inventing a constant: the previous version used a
+    hard-coded 1.21, which silently mis-stated coverage for every other model.
+    """
+    stem = os.path.basename(model_path).replace(".pt", ".json")
+    if stem.startswith("model"):
+        stem = "calibration" + stem[len("model") :]
+    cand = os.path.join(os.path.dirname(model_path) or ".", stem)
+    if not os.path.exists(cand):
+        return None
+    try:
+        with open(cand, encoding="utf-8") as f:
+            return float(json.load(f)["tg"]["q68"])
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Similarity-tier OOD diagnostics.")
-    ap.add_argument("--model", type=str, default="checkpoints/model.pt")
+    ap.add_argument(
+        "--model",
+        type=str,
+        default="checkpoints/model_v04.pt",
+        help="default is the headline (v0.4) checkpoint",
+    )
     ap.add_argument("--data", type=str, default="data/raw/polybench_Tg.csv")
     ap.add_argument(
         "--split", type=str, default=DEFAULT_SPLIT_ORDER, choices=["legacy", "random"]
@@ -134,22 +159,27 @@ def main() -> None:
 
     edges = [0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 1.01]
     rows: List[Dict] = []
+    q68 = read_q68(args.model)
     print(f"test set {len(te)} rows, {len(fp_tr)} training fingerprints")
+    if q68 is None:
+        print("no calibration file found next to the checkpoint: the cov68 column is omitted")
+    else:
+        print(f"conformal q68 = {q68:.3f} (read from the checkpoint's calibration file)")
     print("similarity tier -> error")
     for lo, hi in zip(edges[:-1], edges[1:]):
         m = (sims >= lo) & (sims < hi)
         if m.sum() >= 10:
-            rows.append(
-                {
-                    "sim": f"{lo:.1f}-{hi:.1f}",
-                    "n": int(m.sum()),
-                    "mae": float(err[m].mean()),
-                    "cov68": float(np.mean(err[m] <= 1.21 * sig[m])),
-                }
-            )
+            row = {
+                "sim": f"{lo:.1f}-{hi:.1f}",
+                "n": int(m.sum()),
+                "mae": float(err[m].mean()),
+                "cov68": float(np.mean(err[m] <= q68 * sig[m])) if q68 is not None else None,
+            }
+            rows.append(row)
+            cov_txt = "n/a" if row["cov68"] is None else f"{row['cov68']*100:5.1f}%"
             print(
                 f"  Tanimoto {lo:.1f}-{hi:.1f}  n={m.sum():4d}  MAE={err[m].mean():6.1f} K  "
-                f"68% coverage={rows[-1]['cov68']*100:5.1f}%"
+                f"68% coverage={cov_txt}"
             )
 
     r = float(np.corrcoef(sims, err)[0, 1])
@@ -171,6 +201,7 @@ def main() -> None:
                 "sim_median": med,
                 "n_test": len(te),
                 "model": args.model,
+                "q68": q68,
                 "split": args.split,
             },
             f,
