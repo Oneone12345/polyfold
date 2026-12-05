@@ -8,8 +8,7 @@ abstract: >-
   and one positive result with its confound resolved (composition versus sequence architecture
   in copolymer EA/IP prediction).
 authors:
-  - family-names: "Oneone12345"
-    affiliation: "Beijing Normal University, Zhuhai"
+  - name: "Oneone12345"
 version: "0.5.0"
 date-released: "2026-12-05"
 license: MIT
