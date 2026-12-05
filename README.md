@@ -15,29 +15,31 @@ results and one downgraded diagnosis, and an evaluation protocol strict enough t
 headline numbers.
 
 > **This is not a state-of-the-art model and not a new architecture.** Every component existed by 2020
-> (message passing, conditioning vectors, Gaussian NLL, conformal prediction). The contribution is the
-> experimental design and the negative results.
+> (message passing [5], conditioning vectors, Gaussian NLL, conformal prediction [7]). The contribution
+> is the experimental design and the negative results.
 
 ---
 
 ## Where this sits in the literature
 
-Two works should be read before anything here is read as new.
+Two works should be read before anything here is read as new [1,2], and both of them report numbers this
+repository does not beat.
 
-- **PolyMetriX** (Kunchapu & Jablonka, *npj Comput. Mater.* 2025, DOI 10.1038/s41524-025-01823-y) built
-  and curated the 7,367-row Tg set used here, and documents both the median-of-sources deduplication and
-  the irreducible label noise that survives it.
-- **Han et al.**, *Polymers* 2026, 18(19), 2445, DOI 10.3390/polym18192445, compares random, scaffold,
-  curator-class and property-range holdouts on the same 7,367 rows. A histogram gradient booster reaches
-  **28.5 K MAE** on their scaffold holdout, and their split-conformal coverage falls from 0.899 (random)
-  to 0.683 / 0.214 (class / property holdout).
+- **Han et al.** [1], *Polymers* 2026, 18(19), 2445, compares random, scaffold, curator-class and
+  property-range holdouts on the same 7,367 rows. A histogram gradient booster reaches **28.5 K MAE** on
+  their scaffold holdout, and their split-conformal coverage falls from 0.899 (random) to 0.683 / 0.214
+  (class / property holdout). **28.5 K is 4.2 K better than this repository's headline 32.72 K.**
+- **PolyMetriX** [2] (Kunchapu & Jablonka, *npj Comput. Mater.* 2025) built and curated the same 7,367-row
+  Tg set, and documents both the median-of-sources deduplication and the irreducible label noise that
+  survives it.
 
 Three consequences are accepted rather than argued away:
 
-1. **32.72 K is not the best number on this dataset.** It is this implementation's number under this
-   protocol. A tree model with better features is 4 K better at the same kind of holdout.
+1. **32.72 K is not the best number on this dataset, and is not claimed to be.** It is this
+   implementation's number under this protocol. A tree model with better features from the same group of
+   authors is 4.2 K better at the same kind of holdout [1].
 2. Three findings below (scaffold holdout being much harder than random, conformal coverage degrading
-   under shift, similarity being a weak error predictor) are **replications** of Han et al., not
+   under shift, similarity being a weak error predictor) are **replications** of Han et al. [1], not
    discoveries. The pretraining-scaling result, the composition-versus-sequence decomposition and the
    end-to-end reproducible pipeline are what this repository adds.
 3. The two protocols are **not numerically comparable**: different scaffold grouping, features and model
@@ -45,7 +47,7 @@ Three consequences are accepted rather than argued away:
 
 ---
 
-## Results (scaffold hold-out, zero scaffold overlap between train and test)
+## Results (scaffold hold-out [6], zero scaffold overlap between train and test)
 
 | Model | Test MAE | RMSE | R-squared |
 |---|---|---|---|
@@ -64,6 +66,19 @@ baseline is not a fair reference either: it measures the 106.5 K gap between the
 medians, which any model beats.
 
 High-temperature region (Tg > 550 K): 41.44 K, versus 48.21 K for the v0.3 baseline.
+
+### The strongest prior number on the same records
+
+| Work | Hold-out | Model | Test MAE |
+|---|---|---|---|
+| Han et al. 2026 [1] | scaffold, their grouping | histogram gradient boosting | **28.5 K** |
+| PolyFold v0.4 (this repo) | scaffold, deterministic `legacy` grouping | port-closed GNN, 157k parameters | 32.72 K (95% CI 30.32-35.35) |
+
+Han et al. are **4.2 K better** on the same 7,367 records, with the more thoroughly cross-checked protocol:
+four hold-out types and split-conformal coverage reported for each. **This repository does not claim the
+best Tg model, and that row is not a like-for-like benchmark**: different scaffold grouping, different
+features, different model families. The number is printed here so that no reader has to discover it
+elsewhere and conclude it was hidden.
 
 ---
 
@@ -91,9 +106,11 @@ and no homologue database. This is not "a bit worse"; the entire information cha
 
 ### 3. Conformal coverage does not hold under scaffold extrapolation - but the cause is the split
 
-Nominal 95% -> actual 92.0% on the headline model (v0.4, single global quantile). The three-way comparison
-below, however, was archived on the **v0.3 model (34.80 K)** in `reports/calibration_binned.json` and
-`reports/ood_calibration.json`; the v0.4 coverage figures are in `reports/real_metrics_v04.json`.
+Nominal 95% -> actual 92.0% on the headline model (v0.4, single global quantile), which is the same
+direction Han et al. report with a larger effect on class and property hold-outs (0.683 / 0.214) [1].
+The three-way comparison below, however, was archived on the **v0.3 model (34.80 K)** in
+`reports/calibration_binned.json` and `reports/ood_calibration.json`; the v0.4 coverage figures are in
+`reports/real_metrics_v04.json`.
 
 | Calibration (v0.3 model) | 68% coverage | 95% coverage | 95% width |
 |---|---|---|---|
@@ -126,8 +143,8 @@ PolyInfo, PolyMetriX, PolyBench26 and several paper datasets were checked: none 
 project can legally access includes Mn. The accurate claim is that four accessible sources lack the
 field, not that the field lacks the data - PolyInfo's full database requires a subscription.
 
-Consequence: Fox-Flory cannot be validated on public data. This explains why everyone reports plateau Tg
-values, and why oligomer behaviour is a blank spot.
+Consequence: Fox-Flory cannot be validated on public data [4]. This explains why everyone reports plateau
+Tg values, and why oligomer behaviour is a blank spot.
 
 ---
 
@@ -211,10 +228,10 @@ polyfold/
   chem.py              SMILES -> periodic graph (port closure), 34-d atom features
   data.py              condition vector (with a mask bit for missing n), synthetic generator
   model.py             port-closed GNN + recycling + Gaussian uncertainty head
-  realdata.py          cleaning / deduplication / Murcko scaffold split (legacy or random)
+  realdata.py          cleaning / deduplication / Murcko scaffold split (legacy or random) [6]
   train_real.py        real-data training (pretrained init, physics prior, split/seed control)
   pretrain.py          masked-atom self-supervised pretraining
-  foxflory.py          Fox-Flory prior (literature constants, not fabricated labels)
+  foxflory.py          Fox-Flory prior (literature constants [4,9], not fabricated labels)
   copo.py              copolymer chain-level model (chain_mode: both/comp/type/none)
   baseline.py          classical baselines (Ridge / RF / XGBoost), reads the GNN number from a report
   eval_calibration.py  global vs value-binned vs similarity-binned conformal, all reported
@@ -253,15 +270,12 @@ used for the reported numbers; details in [data/README.md](data/README.md).
 
 If you use this data, cite the original works:
 
-- Kunchapu, S.; Jablonka, K. M. PolyMetriX: an ecosystem for digital polymer chemistry. *npj Comput.
-  Mater.* **2025**. DOI [10.1038/s41524-025-01823-y](https://doi.org/10.1038/s41524-025-01823-y). The
-  curated Tg table is distributed under **CC-BY-4.0** (code under MIT); this repository redistributes
-  none of it and downloads it at run time.
-- Ma, R.; Luo, T. PI1M: a benchmark database for polymer informatics. *J. Chem. Inf. Model.* **2020**,
-  60, 4684-4690. DOI [10.1021/acs.jcim.0c00726](https://doi.org/10.1021/acs.jcim.0c00726). Code MIT.
-- Fox-Flory constants: *Polym. Chem.* **2026**, 17(38), 4135, Fig. 7 (poly(Sty), poly(MMA), poly(tBA));
-  the PVAc and PLLA constants are lower-confidence secondary values and are used only as a weak
-  regulariser.
+- PolyMetriX [2]: the curated Tg table is distributed under **CC-BY-4.0** (code under MIT); this
+  repository redistributes none of it and downloads it at run time.
+- PI1M [3]: code MIT.
+- Fox-Flory constants [4,9]: poly(Sty), poly(MMA), poly(tBA) are taken from Fig. 7 of [9]; the PVAc and
+  PLLA constants are lower-confidence secondary values and are used only as a weak regulariser.
+- The split protocol and the curated table follow PolymerBenchmark2026 [8].
 
 ---
 
@@ -270,7 +284,7 @@ If you use this data, cite the original works:
 1. **No new method.** The architecture is a standard GNN; the contribution is experimental design.
 2. **The numbers are not comparable to the literature.** 32.72 K is scaffold extrapolation on a
    deterministic split; most older 25-31 K results are random splits. The one directly comparable number,
-   from Han et al. (2026) on the same records, is 28.5 K for a tree model, i.e. better than this model.
+   from Han et al. (2026) on the same records, is 28.5 K for a tree model, i.e. better than this model [1].
 3. **The archived numbers use a deterministic split.** `legacy` ordering puts all 1,005 acyclic polymers
    and all 703 rows of the benzene scaffold into training, so the test set contains no acyclic-backbone
    polymer, and train/test Tg medians differ by 106.5 K. `--split random` is the correct protocol; it
@@ -287,7 +301,7 @@ If you use this data, cite the original works:
 9. **"duplicates: 0" means exact-SMILES duplicates only.** Re-normalising by the H-capped InChIKey skeleton
    shows 116 clusters / 264 rows that are the same polymer written differently, with a median within-cluster
    Tg spread of 24 K. The label noise floor is therefore tens of kelvin, not zero, which is consistent with
-   PolyMetriX's own analysis of the same table.
+   PolyMetriX's own analysis of the same table [2].
 10. **Archived JSON artifacts are not byte-identical to their producing run.** Non-ASCII keys were
     translated to English on 2026-12-05; no numeric value changed, and `scripts/verify_artifacts.py`
     re-derives every reported metric from its checkpoint to prove it (5/5 checkpoints reproduce exactly).
@@ -296,6 +310,49 @@ A full list of corrected claims and fixed defects is in [DESIGN.md section 14](D
 
 ---
 
+## References
+
+Numbers in brackets above refer to this list. Bibliographic fields were checked against the publisher's
+Crossref record on 2026-12-05 for [1]-[6]; [7] is a preprint, [8] is software, and [9] is a page reference.
+
+**[1]** Han, D. et al. What random splits measure in polymer glass-transition prediction. *Polymers*
+**2026**, 18(19), 2445. doi:[10.3390/polym18192445](https://doi.org/10.3390/polym18192445). Same 7,367
+records; scaffold-holdout MAE 28.5 K; split-conformal coverage 0.899 -> 0.683 / 0.214. **The strongest
+directly comparable number, and better than this repository's 32.72 K.**
+
+**[2]** Kunchapu, S.; Jablonka, K. M. PolyMetriX: an ecosystem for digital polymer chemistry. *npj Comput.
+Mater.* **2025**. doi:[10.1038/s41524-025-01823-y](https://doi.org/10.1038/s41524-025-01823-y). Source of
+the curated 7,367-row Tg table (CC-BY-4.0), and of the deduplication and label-noise analysis cited above.
+
+**[3]** Ma, R.; Luo, T. PI1M: a benchmark database for polymer informatics. *J. Chem. Inf. Model.*
+**2020**, 60, 4684-4690. doi:[10.1021/acs.jcim.0c00726](https://doi.org/10.1021/acs.jcim.0c00726).
+995,799 unlabelled p-SMILES used for pretraining.
+
+**[4]** Fox, T. G.; Flory, P. J. Second-order transition temperatures and related properties of
+polystyrene. I. Influence of molecular weight. *J. Appl. Phys.* **1950**, 21, 581-591.
+doi:[10.1063/1.1699711](https://doi.org/10.1063/1.1699711). The relation that cannot be parameterised on
+public data (result 5).
+
+**[5]** Jumper, J. et al. Highly accurate protein structure prediction with AlphaFold. *Nature* **2021**,
+596, 583-589. doi:[10.1038/s41586-021-03819-2](https://doi.org/10.1038/s41586-021-03819-2). Source of the
+recycling, MSA and evoformer components whose transfer is tested here.
+
+**[6]** Bemis, G. W.; Murcko, M. A. The properties of known drugs. 1. Molecular frameworks. *J. Med.
+Chem.* **1996**, 39, 2887-2893. doi:[10.1021/jm9602928](https://doi.org/10.1021/jm9602928). Definition of
+the scaffold used for the hold-out.
+
+**[7]** Angelopoulos, A. N.; Bates, S. A gentle introduction to conformal prediction and distribution-free
+uncertainty quantification. arXiv:2107.07511, **2021**.
+
+**[8]** PolymerBenchmark2026. https://github.com/rlearsch/PolymerBenchmark2026 (MIT). Split protocol and
+the curated table this repository starts from.
+
+**[9]** Fox-Flory constants as printed in *Polym. Chem.* **2026**, 17(38), 4135, Fig. 7. Page reference
+only; no DOI is quoted because none was verified.
+
+---
+
 ## License
 
-Code under MIT. Data follows the licences of the original sources.
+Code under MIT. Data follows the licences of the original sources, enumerated in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
