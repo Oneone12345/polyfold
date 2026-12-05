@@ -1,7 +1,9 @@
-"""分子图表示与特征化（RDKit 主路径 + 纯 Python 兜底）。
+"""Molecular graph construction and featurisation (RDKit path + pure-Python fallback).
 
-升级点：从手写 SMILES 子集解析改为 RDKit，特征从 18 维扩到 34 维，
-补上杂化态、氢原子数、成环标记、氢键供受体——这些是手写解析器拿不到的。
+v0.2 replaced the hand-written SMILES subset parser with RDKit and widened the
+atom features from 18 to 34 dimensions: hybridisation, hydrogen count, ring
+membership and hydrogen-bond donor/acceptor flags are not recoverable from the
+old parser.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from typing import Dict, List, Sequence, Tuple
 
 import torch
 
-try:  # RDKit 存在则走工业级解析
+try:  # industrial-grade parsing when RDKit is available
     from rdkit import Chem
     from rdkit import RDLogger
 
@@ -30,12 +32,14 @@ BOND_DIM = len(BOND_TYPES)
 MAX_DEGREE = 4
 MAX_H = 4
 
+# 13 element slots + aromatic + degree + charge + port + hybridisation
+# + hydrogen count + ring + donor + acceptor
 ATOM_DIM = len(ELEMENTS) + 1 + (MAX_DEGREE + 1) + 1 + 1 + len(HYBRIDIZATIONS) + (MAX_H + 1) + 1 + 1 + 1
 
 
 @dataclass
 class AtomSpec:
-    """与解析器无关的原子描述，合成器与 RDKit 都产出这个。"""
+    """Parser-independent atom description; both the synthesiser and RDKit emit this."""
 
     element: str = "C"
     aromatic: bool = False
@@ -51,7 +55,7 @@ class AtomSpec:
 
 @dataclass
 class Graph:
-    """周期图：节点特征、边索引、边类型。"""
+    """Periodic graph: node features, edge index and edge types."""
 
     x: torch.Tensor
     edge_index: torch.Tensor
@@ -73,6 +77,7 @@ class Graph:
         return int(self.x[:, len(ELEMENTS)].sum().item())
 
     def n_rings(self) -> int:
+        """Number of independent cycles (union-find over non-periodic edges)."""
         n = self.num_nodes
         parent = list(range(n))
 
@@ -114,8 +119,14 @@ def _atom_vector(spec: AtomSpec) -> torch.Tensor:
     return v
 
 
-def build_graph(specs: Sequence[AtomSpec], bonds: Sequence[Tuple[int, int, int]], periodic: bool = True) -> Graph:
-    """从原子/键描述构建图。`periodic=True` 时把两个 `*` 端口连成假想键。"""
+def build_graph(
+    specs: Sequence[AtomSpec], bonds: Sequence[Tuple[int, int, int]], periodic: bool = True
+) -> Graph:
+    """Build a graph from atom/bond descriptions.
+
+    With ``periodic=True`` the two ``*`` ports are joined by a fictitious bond
+    of type 4, which is how the repeat unit becomes a closed cycle.
+    """
     specs = list(specs)
     bonds = list(bonds)
     if periodic:
@@ -145,14 +156,8 @@ _DONOR = Chem.MolFromSmarts("[N,O,S;!H0]") if HAS_RDKIT else None
 _ACCEPTOR = Chem.MolFromSmarts("[N,O;!+1;!+2]") if HAS_RDKIT else None
 
 
-def from_smiles(smiles: str, periodic: bool = True) -> Graph:
-    """RDKit 解析重复单元 SMILES。必须恰好含两个 `*` 端口。"""
-    if not HAS_RDKIT:
-        raise RuntimeError("未安装 RDKit，无法解析 SMILES。请 pip install rdkit")
-    mol = Chem.MolFromSmiles(smiles)
-    if mol is None:
-        raise ValueError(f"RDKit 无法解析: {smiles!r}")
-
+def _specs_from_mol(mol):
+    """Convert an RDKit Mol into (AtomSpec list, bond list). Shared by both entry points."""
     donors = {m[0] for m in mol.GetSubstructMatches(_DONOR)} if _DONOR else set()
     acceptors = {m[0] for m in mol.GetSubstructMatches(_ACCEPTOR)} if _ACCEPTOR else set()
 
@@ -173,9 +178,24 @@ def from_smiles(smiles: str, periodic: bool = True) -> Graph:
                 acceptor=atom.GetIdx() in acceptors,
             )
         )
-    bonds = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx(), _BOND_MAP.get(b.GetBondType(), 0)) for b in mol.GetBonds()]
+    bonds = [
+        (b.GetBeginAtomIdx(), b.GetEndAtomIdx(), _BOND_MAP.get(b.GetBondType(), 0))
+        for b in mol.GetBonds()
+    ]
+    return specs, bonds
+
+
+def from_smiles(smiles: str, periodic: bool = True) -> Graph:
+    """Parse a repeat-unit SMILES with RDKit. Exactly two ``*`` ports are required."""
+    if not HAS_RDKIT:
+        raise RuntimeError("RDKit is not installed; cannot parse SMILES. Run: pip install rdkit")
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        raise ValueError(f"RDKit could not parse: {smiles!r}")
+
+    specs, bonds = _specs_from_mol(mol)
     if sum(1 for s in specs if s.is_port) != 2:
-        raise ValueError("重复单元必须恰好包含两个 `*` 连接端口")
+        raise ValueError("A repeat unit must contain exactly two `*` connection ports")
     return build_graph(specs, bonds, periodic=periodic)
 
 
@@ -184,35 +204,18 @@ def polymer_from_smiles(smiles: str) -> Graph:
 
 
 def molecule_graph(smiles: str) -> Graph:
-    """任意分子：0 个端口（普通单体）或 2 个端口（重复单元）。
+    """Any molecule: zero ports (bare monomer) or two ports (repeat unit).
 
-    共聚物数据里的 monoA/monoB 是带反应基团的「未聚合单体」，没有 `*`。
-    对这类分子不做周期闭环，其余特征与重复单元完全一致，因此可以共用编码器。
+    ``monoA`` / ``monoB`` in the copolymer table are un-polymerised monomers
+    carrying reactive groups (B(OH)2, Br, OH) and no ``*``. No periodic closure
+    is applied to those; every other feature is identical to a repeat unit, so
+    the same encoder can be reused.
     """
     if not HAS_RDKIT:
-        raise RuntimeError("未安装 RDKit，无法解析 SMILES。")
+        raise RuntimeError("RDKit is not installed; cannot parse SMILES.")
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
-        raise ValueError(f"RDKit 无法解析: {smiles!r}")
-    donors = {m[0] for m in mol.GetSubstructMatches(_DONOR)} if _DONOR else set()
-    acceptors = {m[0] for m in mol.GetSubstructMatches(_ACCEPTOR)} if _ACCEPTOR else set()
-    specs: List[AtomSpec] = []
-    for atom in mol.GetAtoms():
-        z = atom.GetAtomicNum()
-        specs.append(
-            AtomSpec(
-                element="*" if z == 0 else atom.GetSymbol(),
-                aromatic=atom.GetIsAromatic(),
-                charge=atom.GetFormalCharge(),
-                degree=atom.GetDegree(),
-                is_port=(z == 0),
-                hybridization=atom.GetHybridization().name if atom.GetHybridization() else "UNSPECIFIED",
-                n_h=atom.GetTotalNumHs(),
-                in_ring=atom.IsInRing(),
-                donor=atom.GetIdx() in donors,
-                acceptor=atom.GetIdx() in acceptors,
-            )
-        )
+        raise ValueError(f"RDKit could not parse: {smiles!r}")
+    specs, bonds = _specs_from_mol(mol)
     n_ports = sum(1 for s in specs if s.is_port)
-    bonds = [(b.GetBeginAtomIdx(), b.GetEndAtomIdx(), _BOND_MAP.get(b.GetBondType(), 0)) for b in mol.GetBonds()]
     return build_graph(specs, bonds, periodic=(n_ports == 2))
