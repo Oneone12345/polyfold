@@ -2,11 +2,17 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+.pytest_cache/
+.DS_Store
 
-# 数据不入库（约 70 MB），由 scripts/reproduce.py 自动下载
+# Data is not committed (~70 MB); scripts/reproduce.py downloads and verifies it
 data/raw/*.csv
 data/raw/*.sdf
 
-# 权重与中间产物
+# Weights and intermediate artifacts
 checkpoints/*.pt
 reports/*_log.txt
+reports/*.log
+
+# Local scratch
+*.tmp

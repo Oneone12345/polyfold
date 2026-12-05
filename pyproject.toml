@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "polyfold"
+version = "0.5.0"
+description = "A negative-results study of whether AlphaFold2 methodology transfers to polymer property prediction"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Oneone12345" }]
+keywords = ["polymer", "glass transition", "graph neural network", "AlphaFold2", "conformal prediction"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=2.0,<3",
+    "torch>=2.4",
+    "rdkit>=2024.9",
+    "scikit-learn>=1.5",
+    "xgboost>=2.1,<4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/Oneone12345/polyfold"
+Issues = "https://github.com/Oneone12345/polyfold/issues"
+
+[tool.setuptools]
+packages = ["polyfold"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,5 +1,8 @@
-numpy>=2.0
+# Versions below are the ones the archived numbers were produced with.
+# Wider bounds are given so the package installs elsewhere; differences beyond
+# these bounds can change results at the 0.1-0.5 K level.
+numpy>=2.0,<3
 torch>=2.4
 rdkit>=2024.9
 scikit-learn>=1.5
-xgboost>=2.1
+xgboost>=2.1,<4

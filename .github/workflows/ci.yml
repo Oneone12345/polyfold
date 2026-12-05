@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: tests (python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install numpy rdkit scikit-learn xgboost pytest
+      - name: Byte-compile every module
+        run: python -m compileall -q polyfold scripts tests
+      - name: Import every module
+        run: |
+          python - <<'PY'
+          import importlib, pathlib
+          mods = ["polyfold." + p.stem for p in pathlib.Path("polyfold").glob("*.py") if p.stem != "__init__"]
+          for m in sorted(mods):
+              importlib.import_module(m)
+          import polyfold
+          print("polyfold", polyfold.__version__, "imported", len(mods), "modules")
+          PY
+      - name: Smoke tests
+        run: pytest tests -q
+
+  english-only:
+    name: repository text is ASCII (English-only policy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject non-ASCII characters in tracked text files
+        run: |
+          python - <<'PY'
+          import subprocess, sys, pathlib
+          files = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split()
+          bad = []
+          for f in files:
+              p = pathlib.Path(f)
+              if p.suffix in {".png", ".jpg", ".pdf", ".pt"} or not p.is_file():
+                  continue
+              try:
+                  text = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              hits = [(i + 1, line) for i, line in enumerate(text.splitlines()) if any(ord(c) > 127 for c in line)]
+              if hits:
+                  bad.append((f, hits[:3]))
+          for f, hits in bad:
+              print(f"{f}:")
+              for ln, line in hits:
+                  print(f"  {ln}: {line[:120]}")
+          sys.exit(1 if bad else 0)
+          PY
