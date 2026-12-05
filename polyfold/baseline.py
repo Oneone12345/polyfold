@@ -1,13 +1,20 @@
-"""经典机器学习基线：同一个骨架划分，Morgan 指纹 + 树模型。
+"""Classical ML baselines on the same scaffold split: Morgan fingerprints + tree models.
 
-存在的唯一目的：回答「这个 GNN 到底有没有跑赢一个 500 行的指纹模型」。
-任何聚合物 ML 项目在发布前都必须回答这个问题，否则reviewer 第一句就是它。
+Its only reason to exist is to answer "does the GNN actually beat a 500-line
+fingerprint model?". Every polymer ML project has to answer that before release,
+or the first reviewer question is exactly this.
+
+Note on the GNN number: it is **read from the training run's report file**, never
+hard-coded here. If the report is missing, the comparison is skipped rather than
+invented.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
-from typing import Dict, List, Tuple
+import os
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from rdkit import Chem, RDLogger
@@ -16,7 +23,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
 from xgboost import XGBRegressor
 
-from .realdata import clean, load_tg, scaffold_split
+from .realdata import DEFAULT_SPLIT_ORDER, clean, load_tg, scaffold_split
 
 RDLogger.DisableLog("rdApp.*")
 GEN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
@@ -56,44 +63,98 @@ def metrics(y: np.ndarray, p: np.ndarray) -> Dict[str, float]:
     return {"mae": mae, "rmse": rmse, "r2": r2}
 
 
+def read_gnn_mae(path: str) -> Optional[float]:
+    """Read the GNN test MAE from a training report. Returns None if unavailable."""
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            payload = json.load(f)
+        return float(payload["test"]["mae"])
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
 def main() -> None:
-    data, _ = clean(load_tg("data/raw/polybench_Tg.csv"))
-    tr, va, te, _ = scaffold_split(data)
+    ap = argparse.ArgumentParser(description="Classical baselines on the polymer Tg split.")
+    ap.add_argument("--data", type=str, default="data/raw/polybench_Tg.csv")
+    ap.add_argument("--gnn-report", type=str, default="reports/real_metrics.json")
+    ap.add_argument(
+        "--split", type=str, default=DEFAULT_SPLIT_ORDER, choices=["legacy", "random"]
+    )
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--out", type=str, default="reports/baseline_classic.json")
+    args = ap.parse_args()
+
+    data, _ = clean(load_tg(args.data))
+    tr, va, te, split_info = scaffold_split(data, seed=args.seed, order=args.split)
     Xtr, ytr = featurize(tr)
     Xte, yte = featurize(te)
-    print(f"特征 {Xtr.shape[1]} 维（2048 位 Morgan + 10 个描述符）")
-    print(f"train {len(ytr)} / test {len(yte)}，骨架零重叠\n")
+    print(f"features: {Xtr.shape[1]}-d (2048-bit Morgan + 10 descriptors)")
+    print(f"train {len(ytr)} / test {len(yte)}, zero scaffold overlap, split={args.split}\n")
 
     base_mae = float(np.mean(np.abs(yte - np.median(ytr))))
-    print(f"{'模型':22s} {'MAE':>8s} {'RMSE':>8s} {'R2':>8s}")
-    print(f"{'训练集中位数':22s} {base_mae:8.2f} {'-':>8s} {'-':>8s}")
+    print(f"{'model':26s} {'MAE':>8s} {'RMSE':>8s} {'R2':>8s}")
+    print(f"{'training median':26s} {base_mae:8.2f} {'-':>8s} {'-':>8s}")
 
     results: Dict[str, Dict[str, float]] = {}
     models = {
-        "Ridge 回归": Ridge(alpha=10.0),
-        "随机森林 (500 树)": RandomForestRegressor(n_estimators=500, n_jobs=-1, random_state=0),
-        "XGBoost": XGBRegressor(n_estimators=800, max_depth=6, learning_rate=0.05,
-                                subsample=0.8, colsample_bytree=0.6, n_jobs=-1,
-                                random_state=0, verbosity=0),
+        "Ridge regression": Ridge(alpha=10.0),
+        "Random forest (500 trees)": RandomForestRegressor(
+            n_estimators=500, n_jobs=-1, random_state=0
+        ),
+        "XGBoost": XGBRegressor(
+            n_estimators=800,
+            max_depth=6,
+            learning_rate=0.05,
+            subsample=0.8,
+            colsample_bytree=0.6,
+            n_jobs=-1,
+            random_state=0,
+            verbosity=0,
+        ),
     }
     for name, m in models.items():
         m.fit(Xtr, ytr)
         r = metrics(yte, m.predict(Xte))
         results[name] = r
-        print(f"{name:22s} {r['mae']:8.2f} {r['rmse']:8.2f} {r['r2']:8.4f}")
+        print(f"{name:26s} {r['mae']:8.2f} {r['rmse']:8.2f} {r['r2']:8.4f}")
 
-    best = min(results.items(), key=lambda kv: kv[1]["mae"])
-    ours = 32.72
-    print(f"\nPolyFold v0.4（GNN）      {ours:8.2f}")
-    print(f"最强基线: {best[0]}  {best[1]['mae']:.2f} K")
-    gap = (ours - best[1]["mae"]) / best[1]["mae"] * 100
-    print(f"GNN 相对最强基线：{gap:+.1f}%")
+    best_name, best = min(results.items(), key=lambda kv: kv[1]["mae"])
 
-    with open("reports/baseline_classic.json", "w", encoding="utf-8") as f:
-        json.dump({"baseline_median_mae": base_mae, "models": results, "gnn_mae": ours,
-                   "gnn_vs_best_pct": gap, "n_train": int(len(ytr)), "n_test": int(len(yte))},
-                  f, ensure_ascii=False, indent=2)
-    print("\n已写入 reports/baseline_classic.json")
+    gnn = read_gnn_mae(args.gnn_report)
+    gap = None
+    if gnn is None:
+        print(
+            f"\nGNN MAE unavailable: {args.gnn_report} not found or malformed.\n"
+            f"Run `python -m polyfold.train_real --report {args.gnn_report}` first."
+        )
+        print(f"strongest baseline: {best_name}  {best['mae']:.2f} K")
+    else:
+        gap = (gnn - best["mae"]) / best["mae"] * 100
+        print(f"\nPolyFold GNN ({args.gnn_report})  {gnn:8.2f}")
+        print(f"strongest baseline: {best_name}  {best['mae']:.2f} K")
+        print(f"GNN vs strongest baseline: {gap:+.1f}%")
+
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "baseline_median_mae": base_mae,
+                "models": results,
+                "gnn_mae": gnn,
+                "gnn_report": args.gnn_report if gnn is not None else None,
+                "gnn_vs_best_pct": gap,
+                "best_baseline": best_name,
+                "split": {"order": args.split, **split_info},
+                "n_train": int(len(ytr)),
+                "n_test": int(len(yte)),
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+    print(f"\nwritten to {args.out}")
 
 
 if __name__ == "__main__":
