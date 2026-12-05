@@ -1,0 +1,208 @@
+"""在真实实验 Tg 上训练与评估。
+
+与合成数据训练的三个差别：
+1. 单任务（只有 Tg 有真实标签）。
+2. 无聚合度 n → cond 用掩码位 0 表示缺失，不伪造数值。
+3. 测试集是骸架外推（Bemis–Murcko 分组），比随机划分难得多。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from typing import Dict, List, Tuple
+
+import numpy as np
+import torch
+
+from .data import Sample, collate
+from .model import PolyFold
+from .realdata import build_real_dataset
+
+TASK = "tg"
+
+
+def _y(samples: List[Sample]) -> np.ndarray:
+    return np.array([s.targets[TASK] for s in samples], dtype=np.float64)
+
+
+@torch.no_grad()
+def predict(model, samples, stats) -> Tuple[np.ndarray, np.ndarray]:
+    model.eval()
+    out = model(collate(samples))
+    mu, logvar = out["rounds"][TASK][-1]
+    m, s = stats
+    return mu.numpy() * s + m, np.exp(0.5 * logvar.numpy()) * s
+
+
+def train(cfg, train_set, val_set):
+    torch.manual_seed(cfg.seed)
+    np.random.seed(cfg.seed)
+    ytr = _y(train_set)
+    stats = (float(ytr.mean()), float(ytr.std()))
+    phys = []
+    if getattr(cfg, "physics", 0.0) > 0:
+        from .foxflory import build_physics_samples
+
+        phys = build_physics_samples()
+        print(f"  物理先验：{len(phys)} 条 Fox–Flory 曲线点（{len(phys)//11} 个聚合物 × 11 个聚合度）")
+    model = PolyFold(hidden=cfg.hidden, layers=cfg.layers, recycle=cfg.recycle, cond_dim=4, tasks=(TASK,))
+    if getattr(cfg, "init", None):
+        ckpt = torch.load(cfg.init, map_location="cpu", weights_only=False)
+        enc = ckpt.get("encoder", ckpt)
+        missing, unexpected = model.load_state_dict(enc, strict=False)
+        loaded = [k for k in enc if k in model.state_dict()]
+        print(f"  预训练初始化：载入 {len(loaded)} 个张量（embed/bond_embed/blocks），其余随机初始化")
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(cfg.epochs, 1))
+
+    best = (1e9, None)
+    for epoch in range(1, cfg.epochs + 1):
+        model.train()
+        idx = np.random.permutation(len(train_set))
+        for start in range(0, len(idx), cfg.batch):
+            chunk = [train_set[i] for i in idx[start : start + cfg.batch]]
+            batch = collate(chunk)
+            out = model(batch)
+            y = (batch[TASK] - stats[0]) / stats[1]
+            loss = torch.tensor(0.0)
+            rounds = out["rounds"][TASK]
+            for r, (mu, logvar) in enumerate(rounds):
+                w = 1.0 if r == len(rounds) - 1 else 0.5
+                loss = loss + w * (0.5 * (logvar + (y - mu) ** 2 / torch.exp(logvar))).mean()
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            opt.step()
+            if phys:
+                pidx = np.random.randint(0, len(phys), size=min(32, len(phys)))
+                pchunk = [phys[i] for i in pidx]
+                pb = collate(pchunk)
+                po = model(pb)
+                pmu, _ = po["rounds"][TASK][-1]
+                py = (pb[TASK] - stats[0]) / stats[1]
+                ploss = cfg.physics * ((pmu - py) ** 2).mean()
+                opt.zero_grad()
+                ploss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                opt.step()
+        sched.step()
+        if epoch % 5 == 0 or epoch == cfg.epochs:
+            p, _ = predict(model, val_set, stats)
+            mae = float(np.mean(np.abs(p - _y(val_set))))
+            if mae < best[0]:
+                best = (mae, {k: v.clone() for k, v in model.state_dict().items()})
+            print(f"  epoch {epoch:3d}  val MAE {mae:6.2f} K  (best {best[0]:6.2f})")
+    if best[1] is not None:
+        model.load_state_dict(best[1])
+    return model, stats, best[0]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", type=int, default=60)
+    ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--hidden", type=int, default=64)
+    ap.add_argument("--layers", type=int, default=3)
+    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--data", type=str, default="data/raw/polybench_Tg.csv")
+    ap.add_argument("--init", type=str, default="", help="预训练编码器权重，留空则从头训练")
+    ap.add_argument("--out", type=str, default="checkpoints/model_real.pt")
+    ap.add_argument("--report", type=str, default="reports/real_metrics.json")
+    ap.add_argument("--physics", type=float, default=0.0, help="Fox–Flory 物理正则权重，0 表示关闭")
+    args = ap.parse_args()
+
+    class C:
+        pass
+
+    cfg = C()
+    cfg.epochs, cfg.batch, cfg.hidden, cfg.layers, cfg.lr, cfg.seed = (
+        args.epochs, args.batch, args.hidden, args.layers, args.lr, 0)
+    cfg.recycle = 2
+    cfg.init = args.init
+    cfg.physics = args.physics
+
+    t0 = time.time()
+    ds = build_real_dataset(args.data)
+    train_set, val_set, test_set = ds["train"], ds["val"], ds["test"]
+    print(f"真实数据：train {len(train_set)} / val {len(val_set)} / test {len(test_set)}")
+
+    model, stats, best_val = train(cfg, train_set, val_set)
+
+    y_te = _y(test_set)
+    mu_te, sig_te = predict(model, test_set, stats)
+    err = np.abs(mu_te - y_te)
+    mae = float(err.mean())
+    rmse = float(np.sqrt(np.mean((mu_te - y_te) ** 2)))
+    ss_res = float(np.sum((mu_te - y_te) ** 2))
+    ss_tot = float(np.sum((y_te - y_te.mean()) ** 2))
+    r2 = 1 - ss_res / max(ss_tot, 1e-9)
+
+    # 基线：训练集中位数
+    base_med = float(np.median(_y(train_set)))
+    base_mae = float(np.mean(np.abs(y_te - base_med)))
+
+    # conformal：用验证集残差定标
+    mu_va, sig_va = predict(model, val_set, stats)
+    resid = np.abs(_y(val_set) - mu_va) / np.maximum(sig_va, 1e-6)
+    q68, q95 = float(np.quantile(resid, 0.68)), float(np.quantile(resid, 0.95))
+    cov68 = float(np.mean(np.abs(mu_te - y_te) <= q68 * sig_te))
+    cov95 = float(np.mean(np.abs(mu_te - y_te) <= q95 * sig_te))
+
+    # 按温区分段的误差
+    bins = [(0, 250), (250, 400), (400, 550), (550, 1000)]
+    per_bin = {}
+    for lo, hi in bins:
+        mask = (y_te >= lo) & (y_te < hi)
+        if mask.sum() > 0:
+            per_bin[f"{lo}-{hi}K"] = {"n": int(mask.sum()), "mae": float(err[mask].mean())}
+
+    print(f"\n=== 真实数据外推测试 ===")
+    print(f"  MAE  = {mae:.2f} K   RMSE = {rmse:.2f} K   R² = {r2:.4f}")
+    print(f"  中位数基线 MAE = {base_mae:.2f} K（模型的相对改进 {100*(1-mae/base_mae):.1f}%）")
+    print(f"  区间覆盖：68% → {cov68*100:.1f}%   95% → {cov95*100:.1f}%")
+    print(f"  分区误差：{json.dumps(per_bin, ensure_ascii=False)}")
+
+    fox = None
+    if cfg.physics > 0:
+        from .foxflory import inspect as fox_inspect
+
+        print("\n=== Fox–Flory 恢复（物理先验有没有把 n 依赖教进去）===")
+
+        def _one(s):
+            return float(predict(model, [s], stats)[0][0])
+
+        fox = fox_inspect(_one)
+
+    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    os.makedirs("reports", exist_ok=True)
+    torch.save({"state_dict": model.state_dict(), "stats": stats,
+                "config": {"hidden": cfg.hidden, "layers": cfg.layers, "recycle": 2,
+                           "cond_dim": 4, "tasks": [TASK]}},
+               args.out)
+    calib_path = os.path.join(os.path.dirname(args.out),
+                              os.path.basename(args.out).replace("model_", "calibration_").replace(".pt", ".json"))
+    with open(calib_path, "w", encoding="utf-8") as f:
+        json.dump({TASK: {"q68": q68, "q95": q95}}, f, indent=2)
+
+    report = {
+        "data": ds["report"],
+        "n_params": sum(p.numel() for p in model.parameters()),
+        "best_val_mae": best_val,
+        "test": {"mae": mae, "rmse": rmse, "r2": r2, "baseline_median_mae": base_mae,
+                 "improvement_pct": 100 * (1 - mae / base_mae)},
+        "coverage": {"68": cov68, "95": cov95},
+        "per_bin": per_bin,
+        "train_time_sec": round(time.time() - t0, 1),
+        "physics_weight": cfg.physics,
+        "fox_flory": fox,
+    }
+    with open(args.report, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    print(f"\n用时 {report['train_time_sec']}s")
+
+
+if __name__ == "__main__":
+    main()
