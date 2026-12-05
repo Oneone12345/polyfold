@@ -1,494 +1,663 @@
-# 聚合物模型系统设计
+# Polymer modelling system design
 
-> 版本说明：v0.3 建档，v0.4 / v0.5 的结果已并入 §12–13。
+> This is not a vision document. Every design judgement below is followed by a number that was actually
+> produced on this machine. Where no number exists, the item is marked **unverified**.
 >
-> 本文不是愿景文档。每一条设计判断后面，都跟着一个已经在本机跑出来的数字；没有数字支撑的，会明确标注为「待验证」。
+> **Errata (2026-12-05).** An external review found that the scaffold split shipped in v0.3-v0.5 is
+> deterministic rather than random, and that several conclusions were read too strongly as a result.
+> Those corrections are marked **[corrected]** inline and collected in section 14. The measured numbers
+> are unchanged; their interpretation is not.
 
 ---
 
-## 0. 一句话结论
+## 0. One-paragraph conclusion
 
-PolyFold 已经完成从「合成数据玩具」到「真实实验数据可用模型」的跨越：在**骨架零重叠**的外推测试上，MAE = **34.8 K**，把中位数基线的 116 K 砍掉 **70%**。但真实数据同时暴露了五个结构性缺陷，其中最致命的一个不是模型问题，而是**整个高分子数据集行业性地缺失聚合度**。所以「完善的系统」不能靠换更大的网络，只能靠**数据契约 + 缺失感知 + 分场景评估**三件事补齐。
+PolyFold crossed the gap from "synthetic toy" to "usable on real experimental data": on a scaffold
+hold-out with zero overlap, MAE = **32.72 K** (v0.4). But real data also exposed five structural
+defects, the worst of which is not a modelling problem at all: **the entire public polymer dataset
+ecosystem omits the degree of polymerisation**. A serious system therefore cannot be built by using a
+bigger network; it has to be built from a data contract, missingness-aware training, and per-scenario
+evaluation.
 
 ---
 
-## 1. 三代版本的真实定位
+## 1. What the three generations actually are
 
-| 版本 | 数据 | 测试集 | MAE | 这个数字意味着什么 |
+| Version | Data | Test set | MAE | What the number means |
 |---|---|---|---|---|
-| v0.1 | 规则合成，2000 条 | 同分布随机 | 6.74 K | **无意义**。标签由公式生成，模型只是在逆推公式 |
-| v0.2 | 规则合成 + RDKit | 同分布随机 | 6.42 K | 同上。校准做到 68.5%/96.0%，但校准的是假误差 |
-| **v0.3** | **PolyBench26 实验值，7,367 条** | **骨架外推，零重叠** | **34.80 K** | **有化学意义**。文献同量级任务随机划分约 25–30 K，骨架外推更严苛 |
+| v0.1 | rule-generated, 2,000 rows | in-distribution random | 6.74 K | **Meaningless.** Labels come from the formula; the model inverts the formula |
+| v0.2 | rule-generated + RDKit | in-distribution random | 6.42 K | Same. Calibration reached 68.5% / 96.0%, but calibrated fake error |
+| **v0.3** | **PolyBench26 experimental, 7,367 rows** | **scaffold hold-out, zero overlap** | **34.80 K** | **Chemically meaningful.** Literature random-split results are 25-30 K; scaffold hold-out is a harder exam |
+| v0.4 | + pretrained init + Fox-Flory prior | scaffold hold-out | **32.72 K** | Current best; see section 14 for how much of the gap is real |
+| v0.5 | + 100k-row pretraining | scaffold hold-out | 33.10 K | Larger corpus, no downstream gain, worse intervals |
 
-v0.2 的消融结论必须带进 v0.3 一起看：去掉 recycling 只差 0.1%、去掉周期闭环差 5.2%。这说明 **Tg 是一个「一步映射」性质，AF2 那种迭代精修在这里没有物理对应物**。真实数据上这个判断没有改变——因为真实数据连聚合度都没有，更不存在需要迭代收敢的中间态。
+The v0.2 ablation has to be read alongside v0.3: removing recycling costs 0.1%, removing the periodic
+port closure costs 5.2%. That says **Tg is a one-step mapping; AF2-style iterative refinement has no
+physical counterpart here**. Real data did not change this judgement.
 
 ---
 
-## 2. 真实数据教会我们的五件事
+## 2. Five things real data taught us
 
-### 2.1 聚合度 n 系统性缺失（最严重的缺陷）
+### 2.1 The degree of polymerisation is systematically missing (the worst defect)
 
-PolyBench 的 Tg 表只有两列：`smiles, Tg_K`。**没有分子量，没有聚合度，没有测量方法**。
+PolyBench's Tg table has two columns: `smiles, Tg_K`. **No molecular weight, no degree of
+polymerisation, no measurement method.**
 
-后果是连锁的：
-- Fox–Flory 方程 `Tg = Tg∞ − K/n` 彻底用不了。这不是「精度损失」，是**整个物理约束层被摘除**。
-- 同一单体，n=10 和 n=1000 的 Tg 能差 30–60 K，但数据集里它们共用一个标签。**这构成了不可消除的标签噪声**。
-- 我们的处理：`n=None` → 条件向量四位全零 + 掩码位为 0。模型学会「没有 n 的时候不要用 n」。这是诚实的做法，但代价是模型无法区分寡聚物和高聚物。
+The consequences cascade:
 
-**这也解释了为什么高 Tg 区误差最大（48.2 K）**：高 Tg 多半来自刚性主链（芳杂环、酰亚胺），这类聚合物恰恰最依赖分子量。
+- The Fox-Flory relation `Tg = Tg_inf - K/n` becomes unusable. This is not a precision loss; an entire
+  physical-constraint layer is removed.
+- For the same monomer, n=10 and n=1000 can differ by 30-60 K, yet the dataset assigns them one label.
+  That is irreducible label noise.
+- Our handling: `n=None` produces an all-zero condition vector plus a zero mask bit. The model learns
+  "do not use n when n is absent". This is honest, but it means the model cannot separate oligomers from
+  high polymers.
 
-### 2.2 上游已经把重复测量平均掉了
+This also explains why the high-Tg region has the largest error (48.2 K): high Tg usually means a rigid
+backbone (aromatic heterocycles, imides), and those are exactly the polymers whose Tg depends most on
+molecular weight.
 
-清洗报告里 `repeat_groups = 0`、`duplicates = 0`——7,367 条结构，7,367 个唯一 canonical SMILES，一次重复都没有。
+### 2.2 Upstream already averaged repeated measurements away
 
-这不是巧合，是 PolyMetriX 上游做过去重合并。**代价是我们失去了噪声估计**：本来可以用「同结构多来源测量的标准差」直接测出数据噪声地板，现在这个信息被永久抹掉了。
+The cleaning report shows `repeat_groups = 0` and `duplicates = 0`: 7,367 structures, 7,367 unique
+canonical SMILES, not a single replicate.
 
-一个完善的系统必须在 schema 里保留 `source` 和 `n_measurements` 字段，否则任何误差分析都只能靠猜。
+That is not a coincidence; PolyMetriX deduplicated upstream. **The cost is that we lost the noise
+estimate**: the standard deviation of repeated measurements of the same structure would have given a
+direct estimate of the noise floor, and that information is now permanently erased.
 
-### 2.3 骨架外推比随机划分难一个档
+A serious system must keep `source` and `n_measurements` in the schema, otherwise every error analysis
+is guesswork.
 
-| 划分方式 | 数字 |
+### 2.3 Scaffold extrapolation is a harder exam than a random split
+
+| Split | Number |
 |---|---|
-| 验证集（随机组内） | 30.68 K |
-| 测试集（骨架外推） | **34.80 K** |
-| 差距 | +13.4% |
+| Validation set (scaffold hold-out) | 30.68 K |
+| Test set (scaffold hold-out) | **34.80 K** |
+| Gap | +13.4% |
 
-3,110 个 Murcko 骨架，最大一组 1,005 条，测试集 736 个骨架**在训练集里一个都没出现**。
+3,110 Murcko scaffolds, largest group 1,005 rows, and the 736 test scaffolds appear **zero** times in
+training.
 
-这个设计不是炫技。随机划分会让「同一个骨架的不同侧基」同时出现在训练和测试两侧，模型记住骨架就能拿高分——这正是材料信息学论文里 MAE 普遍虚高的主要原因。**任何不报告骨架外推的 Tg 模型，数字都不可信。**
+**[corrected]** Earlier revisions labelled the validation set "random within group". It is not: val is
+also scaffold-disjoint (737 rows, 737 scaffolds). Val and test differ because they are two adjacent
+slices of one deterministic ordering, not because one is random and the other is extrapolative. See
+section 14.1.
 
-### 2.4 高 Tg 区是明确的短板
+The design point stands regardless: a random split lets different side chains of the same scaffold sit
+on both sides, so memorising the scaffold is enough to score well. That is the main reason reported MAEs
+in materials informatics are inflated. **Any Tg model that does not report a scaffold hold-out is not
+credible.**
 
-| Tg 区间 | 样本数 | MAE |
+### 2.4 The high-Tg region is the clear weakness
+
+| Tg range | n | MAE |
 |---|---|---|
-| 250–400 K | 124 | 27.3 K |
-| 400–550 K | 422 | 31.0 K |
-| 550–1000 K | 190 | **48.2 K** |
+| 250-400 K | 124 | 27.3 K |
+| 400-550 K | 422 | 31.0 K |
+| 550-1000 K | 190 | **48.2 K** |
 
-误差随 Tg 单调上升。原因是数据分布本身：中温区样本密集，高温区（酰亚胺、苯并咪唑、芳纶类）样本稀且结构差异大，骨架外推时等于让模型「没见过这类化学」。
+Error rises monotonically with Tg. The cause is the data distribution itself: the mid range is dense,
+while the high range (imides, benzimidazoles, aramids) is sparse and structurally diverse, so scaffold
+hold-out means "you have never seen this chemistry".
 
-**结论：全局 MAE 是个骗人的指标。系统必须分区报告，并对高温区单独做数据增强或迁移。**
+**Conclusion: a global MAE is a misleading metric. The system must report per-region numbers and treat
+the high-Tg region separately.**
 
-### 2.5 校准：三条路都试过，全部失败，但失败原因已经查清
+### 2.5 Calibration: three attempts, all failed, and the cause is now known
 
-名义 68% → 实际 **61.0%**；名义 95% → 实际 **92.5%**。这不是小偏差，是 4 个标准误。
+Nominal 68% -> actual **61.0%**; nominal 95% -> actual **92.5%**. That is four standard errors.
 
-我先按「异方差」假设做了分区 conformal（按预测值分 4 箱，每箱单独定 q）：
+Assuming heteroscedasticity, partitioned conformal calibration was tried (four bins by predicted value,
+a separate q per bin):
 
-| 方法 | 68% 覆盖 | 95% 覆盖 | 95% 宽度 |
+| Method | 68% coverage | 95% coverage | 95% width |
 |---|---|---|---|
-| 全局单一 q | 61.0% | 92.5% | 86.6 K |
-| 按预测值分箱 | 58.8% | **91.2%** | 81.2 K |
-| 按相似度分箱 | 61.5% | 92.4% | 91.2 K |
+| single global q | 61.0% | 92.5% | 86.6 K |
+| binned by predicted value | 58.8% | **91.2%** | 81.2 K |
+| binned by similarity | 61.5% | 92.4% | 91.2 K |
 
-**分箱不但没修好，还更差了。** 这说明假设错了：问题不是「同一个分布里误差大小不一」，而是**验证集和测试集本身不是同一个分布**。
+**Binning made it worse, not better.** The heteroscedasticity hypothesis was wrong.
 
-直接量出来的证据：
+**[corrected]** The original text concluded that this is a "mathematical precondition collapse and
+cannot be fixed by tuning". That over-reads the evidence:
 
-- 验证集残差 q95 = 2.84，测试集 q95 = **3.22**，比值 **1.14**
-- 验证 MAE 30.68 K vs 测试 34.80 K，自助法 95% 置信区间 **[0.61, 7.73]**，不跨零 → 测试集系统性更难，不是抽样噪声
+- val and test are both scaffold-disjoint, so the difference cannot be attributed to "random vs
+  extrapolation";
+- val and test are adjacent slices of the same ordering, and their chemical composition differs
+  systematically (test is fluorine-rich: 18.2% vs 12.8%);
+- a random-bisection test on the residuals gives an observed q95 ratio of **1.206** against a null
+  95% interval of **[0.859, 1.173]**, p = **0.019**.
 
-**根因**：conformal 的覆盖率保证建立在「校准集与测试集可交换」之上。骨架外推恰好破坏了这个前提——测试集是训练集里没见过的化学骨架，难度天然高一档。**任何在验证集上算出来的分位数，都无法预测测试集需要多大的 q。** 调参调不出来，这是数学前提问题。
+So the effect is marginally significant, and its magnitude is fully explainable by which slices were
+compared. It is an implementation artefact of a deterministic split, not a broken mathematical
+guarantee. The fix is a group-shuffled split with several seeds (`scaffold_split(order="random")`),
+which is now implemented.
 
-那什么还有用？**相似度分档不能修覆盖率，但能解释误差**：
+What still holds, and is useful: **similarity does explain error even though it cannot fix coverage.**
 
-| 与训练集最大 Tanimoto | 样本数 | MAE |
+| Max Tanimoto to training set | n | MAE |
 |---|---|---|
-| 0.3–0.4 | 34 | 50.1 K |
-| 0.4–0.5 | 80 | 51.0 K |
-| 0.5–0.6 | 160 | 39.1 K |
-| 0.6–0.7 | 177 | 31.9 K |
-| 0.7–1.0 | 283 | **27.5 K** |
+| 0.3-0.4 | 34 | 50.1 K |
+| 0.4-0.5 | 80 | 51.0 K |
+| 0.5-0.6 | 160 | 39.1 K |
+| 0.6-0.7 | 177 | 31.9 K |
+| 0.7-1.0 | 283 | **27.5 K** |
 
-相关系数 r = −0.233；高相似半区 MAE 28.0 K，低相似半区 41.6 K，**差 1.5 倍**。
+Correlation r = -0.233; high-similarity half 28.0 K, low-similarity half 41.6 K, a factor of 1.5.
 
-工程上的正确做法因此变成两条：
-1. **区间照报，但必须同时标「名义覆盖」和「实测覆盖」**，不能只写 95%。
-2. **给一个 OOD 标志**：与训练集最大 Tanimoto < 0.5 时提示「该预测属于外推区，误差可能翻倍」。
+Two engineering rules follow:
 
-这比假装 95% 诚实得多，也比把 q 调到 3.3 去迎合测试集诚实得多——那是拿测试集调参，等于作弊。
+1. **Report intervals with both nominal and empirical coverage.** Never print "95%" alone.
+2. **Emit an OOD flag**: when max Tanimoto to the training set is below 0.5, warn that the prediction is
+   extrapolative and the error may double.
+
+That is more honest than pretending 95%, and more honest than tuning q to 3.3 to flatter the test set.
 
 ---
 
-## 3. 系统架构：五层
+## 3. System architecture: five layers
 
 ```
-L0 数据契约 ── 统一 schema，缺失即掩码，来源可追溯
-      ↓
-L1 表示层 ── 单体图（带两个端口）→ 链统计 → 组成/序列描述
-      ↓
-L2 编码器 ── 端口闭环消息传递（GNN）／需要时换几何网络或 Transformer
-      ↓
-L3 任务与不确定性 ── 多任务头 + 高斯 NLL + 分区 conformal
-      ↓
-L4 物理约束 ── 有 n 时启用 Fox–Flory；基团贡献；单调性正则
-      ↓
-L5 评估与交付 ── 四种外推 × 六个必报数字 + OOD 检测
+L0 data contract    unified schema, missing = mask, provenance traceable
+      |
+L1 representation   monomer graph (two ports) -> chain statistics -> composition / sequence
+      |
+L2 encoder          port-closed message passing (GNN); swap for geometry or Transformer when justified
+      |
+L3 tasks + uncertainty  multi-task heads + Gaussian NLL + partitioned conformal
+      |
+L4 physics          Fox-Flory when n exists; group contributions; monotonicity
+      |
+L5 evaluation       four kinds of extrapolation x six mandatory numbers + OOD detection
 ```
 
-### L0 数据契约（这一层比模型重要）
+### L0 The data contract (this layer matters more than the model)
 
-每条记录必须包含：
-
-| 字段 | 类型 | 缺失策略 | 为什么必须有 |
+| Field | Type | Missing policy | Why it is mandatory |
 |---|---|---|---|
-| `psmiles` | str | 不可缺 | 唯一结构标识，两个 `[*]` 端口 |
-| `canonical` | str | 自动生成 | 去重键，避免同一结构多种写法重复计数 |
-| `scaffold` | str | 自动生成 | 划分键，防泄漏 |
-| `property` | str | 不可缺 | 性质名（tg / density / modulus…） |
-| `value` + `unit` | float + str | 不可缺 | **单位必须显式存**，°C 和 K 混用是数据事故头号来源 |
-| `n_repeat` / `mw` | float? | **掩码** | 缺失就置空，不填默认值 |
-| `source` | str | 不可缺 | 文献/数据库标识，用于溯源和留一源验证 |
-| `method` | str? | 掩码 | DSC / DMA / 计算值，不同方法系统偏差可达 10 K |
-| `n_measurements` | int? | 掩码 | 保留重复测量数，用于估噪声地板 |
+| `psmiles` | str | never missing | unique structure identifier, exactly two `[*]` ports |
+| `canonical` | str | auto-generated | deduplication key |
+| `scaffold` | str | auto-generated | split key, prevents leakage |
+| `property` | str | never missing | property name (tg / density / modulus ...) |
+| `value` + `unit` | float + str | never missing | **store the unit explicitly**; mixing C and K is the number-one data accident |
+| `n_repeat` / `mw` | float? | **mask** | leave empty, never fill a default |
+| `source` | str | never missing | literature/database identifier for leave-one-source-out |
+| `method` | str? | mask | DSC / DMA / computed; systematic offsets reach 10 K |
+| `n_measurements` | int? | mask | keep the replicate count to estimate the noise floor |
 
-**硬规则：任何字段缺失，一律存 `null` 并在张量里给掩码位，绝不用均值/零填充后当真实值喂给模型。** 零填充 + 掩码位是可以的（模型能学会忽略），零填充不加掩码位是数据造假。
+**Hard rule: a missing field is stored as `null` and receives a mask bit. Never fill with a mean or a
+zero and feed it as if it were true.** Zero-fill plus a mask bit is acceptable (the model can learn to
+ignore it); zero-fill without a mask bit is data fabrication.
 
-### L1 表示层：三个尺度，不要混在一起
+### L1 Representation: three scales, never mixed
 
-1. **单体级**：重复单元图，两个 `[*]` 端口显式建模为可成键节点。周期化（把两端连成闭环）让消息传递能跨越周期边界——v0.2 实测这一项带来 5.2% 改善，是真实有效的。
-2. **链级**：不要试图建模 10⁴ 个重复单元。用**链统计量**替代：聚合度、组成比（共聚物 `fracA/fracB`）、序列结构（无规/交替/嵌段）。PolyBench 的 `polybench_chemprop.csv` 正好提供了 42,966 条共聚物的 `poly_type + fracA + fracB`，这是现成的链级条件。
-3. **介观级**：只有做相分离、结晶度才需要，当前不做。
+1. **Monomer level.** The repeat-unit graph, with the two `[*]` ports as explicit atoms. Periodic
+   closure (joining the ends into a cycle) lets message passing cross the repeat boundary; v0.2 measured
+   a 5.2% gain from this.
+2. **Chain level.** Do not attempt to model 10^4 repeat units. Use chain statistics instead: degree of
+   polymerisation, composition (`fracA`/`fracB`), sequence architecture (random/alternating/block).
+   `polybench_chemprop.csv` supplies 42,966 copolymer rows with exactly these fields.
+3. **Mesoscale.** Only needed for phase separation or crystallinity; out of scope.
 
-**这里有一个可以对标 AF2 的真正机会**：AF2 的核心信息源是 MSA（进化同源），聚合物没有。但**共聚物的「序列」在数学上等价于一个可对齐的符号串**——交替、嵌段、无规、渐变，可以构造类似 pair representation 的「单体 A–单体 B 相互作用矩阵」。这是我认为整个系统里唯一值得投入的架构级创新点，而不是继续在 GNN 上加层。
+**The one genuine architectural opportunity**: AF2's dominant information source is the MSA, which
+polymers do not have. But copolymer *sequence* is mathematically equivalent to an alignable symbol
+string; alternating, block, random and gradient architectures admit a pair representation analogous to
+AF2's. That is the only place worth spending architectural effort, rather than stacking more GNN layers.
 
-### L2 编码器：什么时候该换 backbone
+### L2 Encoder: when to swap the backbone
 
-现有端口闭环 GNN 只有 15.7 万参数，在 5,894 条训练样本上是合适的（参数量/样本数 ≈ 27，不会过拟合）。
+The port-closed GNN has 157k parameters, appropriate for 5,894 training rows (parameter/row ratio ~27,
+no overfitting observed).
 
-什么时候该换：
-- 样本量 > 5 万 → 可以上 8–12 层、hidden 256 的 GNN，或 Graphormer
-- 需要预测构象相关性质（密度、折射率）→ 必须引入 3D，用等变网络（EGNN / MACE），纯 2D 拓扑不够
-- 需要跨性质迁移 → 上 Transformer + 多任务，但要先证明 GNN 已经饱和
+When to change:
 
-**现在不该换。** 7,367 条数据配 15 万参数是合理的；换大模型只会把 MAE 从 34.8 变成 33 然后过拟合。
+- more than 50k rows -> 8-12 layers, hidden 256, or Graphormer;
+- conformation-dependent properties (density, refractive index) -> 3D equivariant networks
+  (EGNN / MACE); 2D topology is insufficient;
+- cross-property transfer -> Transformer with multi-task heads, but only after showing the GNN saturates.
 
-### L3 任务与不确定性
+**Do not change it now.** 157k parameters for 7,367 rows is right; a bigger model would move 32.7 K to
+33 K and overfit.
 
-- 多任务：Tg、密度、EA/IP、介电常数共用编码器，**损失必须掩码**（某条样本没有密度就不计密度损失），否则模型会学会「猜缺失值」。
-- 不确定性：高斯 NLL 头（v0.2 实测比 MSE+固定 σ 好 4.6%，因为它自动学到异方差）+ **分区 conformal** 校准（按预测 Tg 分箱各算 q，解决 2.5 的松动）。
-- 报告时必须给区间，不能只给点值。工程上「Tg = 420 ± 18 K」比「Tg = 421 K」有用得多。
+### L3 Tasks and uncertainty
 
-### L4 物理约束：只在信息存在时启用
+- Multi-task: Tg, density, EA/IP, dielectric constant share the encoder, and **the loss must be masked**
+  (a row without density contributes no density loss), otherwise the model learns to guess missing values.
+- Uncertainty: Gaussian NLL head (v0.2 measured a 4.6% gain over MSE + fixed sigma because it learns
+  heteroscedasticity) plus partitioned conformal calibration.
+- Always report intervals, never only point values. "Tg = 420 +/- 18 K" is more useful than "Tg = 421 K".
 
-| 约束 | 启用条件 | 形式 |
+### L4 Physical constraints: only when the information exists
+
+| Constraint | Enabled when | Form |
 |---|---|---|
-| Fox–Flory | 有 n | 对同结构不同 n 的样本，强制 `dTg/d(1/n)` 为常数（K 为负） |
-| 基团贡献可加性 | 总是 | 弱正则：预测值 ≈ 各基团贡献之和（用线性头做辅助任务） |
-| 组成单调性 | 共聚物有 fracA | 已知组分对 Tg 的影响方向时，加单调性惩罚 |
-| 单位一致性 | 总是 | °C↔K 在 L0 就转换完，模型只见 K |
+| Fox-Flory | n is present | force `dTg/d(1/n)` constant across a series |
+| Group-contribution additivity | always | weak regulariser: prediction ~ sum of group contributions (linear auxiliary head) |
+| Composition monotonicity | copolymer with fracA | penalty when the known direction of the composition effect is violated |
+| Unit consistency | always | convert C <-> K in L0; the model only ever sees K |
 
-v0.3 实际只启用了「单位一致性」。其余三条是路线图，**不要在没有 n 的数据上假装启用 Fox–Flory**。
+v0.3 enabled only unit consistency. **Do not pretend to enable Fox-Flory on data that has no n.**
 
-### L5 评估与交付：四种外推，六个必报数字
+### L5 Evaluation: four extrapolations, six mandatory numbers
 
-四种外推必须分开测，混在一起报没有意义：
+Test them separately; mixing them is meaningless.
 
-1. **骨架外推**（已做）：测试骨架 ∉ 训练骨架
-2. **组成外推**（可做）：共聚物 fracA 落在训练区间外
-3. **时间外推**（可做）：按文献年份切分，测 2020 年后的新化学
-4. **留一源外推**（待 schema 补 source）：整篇文献/整个数据库留出
+1. **Scaffold extrapolation** (done): test scaffolds not in train.
+2. **Composition extrapolation** (possible): copolymer `fracA` outside the training range.
+3. **Temporal extrapolation** (possible): split by publication year, test post-2020 chemistry.
+4. **Leave-one-source-out** (blocked until the schema carries `source`).
 
-六个必报数字：**MAE、RMSE、R²、均值/中位数基线、68%/95% 区间实际覆盖率、分区误差**。少报任何一个，数字都可以被质疑。
+Six mandatory numbers: **MAE, RMSE, R-squared, mean/median baseline, empirical 68%/95% coverage,
+per-region error.**
 
 ---
 
-## 4. 六个必须解决的工程问题
+## 4. Six engineering problems that must be solved
 
-| 问题 | 现象（实测） | 方案 | 状态 |
+| Problem | Observed | Solution | Status |
 |---|---|---|---|
-| 缺失聚合度 | 7,367 条全无 n | 掩码位 + 缺失感知训练；补数据时优先找带 Mw 的源 | 已实现掩码，数据待补 |
-| 多源单位混用 | °C/K 混杂是行业常态 | L0 统一转 K，存原值和原单位 | 已实现（PolyBench 本身是 K） |
-| 多任务标签稀疏 | Tg 7,367，密度 0 | 掩码损失 + 课程学习（先单任务，后多任务） | 单任务已跑通 |
-| 骨架泄漏 | 随机划分 MAE 虚高 | Murcko 分组划分 | 已实现，零重叠 |
-| 校准漂移 | 95% → 92.5% | 分区 conformal | 已实测，未能修复 |
-| 分布外样本 | 新化学无预警 | 骨架距离 + 描述符马氏距离做 OOD 分数 | 已实现 Tanimoto 分档 |
+| Missing degree of polymerisation | all 7,367 rows lack n | mask bit + missingness-aware training; prefer sources with Mw | masking done, data missing |
+| Mixed units across sources | C/K mixing is normal in the field | normalise to K in L0, keep original value and unit | done |
+| Sparse multi-task labels | Tg 7,367, density 0 | masked loss + curriculum | single task works |
+| Scaffold leakage | random-split MAE inflated | Murcko group split | done, zero overlap |
+| Calibration drift | 95% -> 92.5% | partitioned conformal | implemented; attribution corrected (14.3) |
+| Out-of-distribution rows | no warning on new chemistry | scaffold distance + descriptor Mahalanobis score | partially implemented (`ood.py`) |
 
 ---
 
-## 5. 训练课程：三阶段
+## 5. Training curriculum: three stages
 
-**阶段一：自监督预训练（数据已就位，算力未就位）**
+**Stage 1: self-supervised pretraining**
 
-PI1M_v2 已下载完成：**995,799 条**聚合物 SMILES（含 SA Score），无标签。
+PI1M_v2 is downloaded: **995,799** polymer SMILES with SA Score, no labels.
 
-预训练任务建议：
-- 掩码原子/键预测（类似 BERT，15% 掩码）
-- **端口一致性对比学习**：同一单体的不同书写（不同起始原子、不同 Kekulé 结构、加盐/去保护基）必须映射到相近表示——这是聚合物特有的增广方式，比随机删边有意义
-- 组成-序列预测：给定单体组合，预测 poly_type（交替/无规/嵌段）
+Candidate objectives:
 
-成本诚实说明（**已实测，修正了此前的错误估算**）：
+- masked atom/bond prediction (BERT-style, 15% mask);
+- **port-consistency contrastive learning**: different writings of the same monomer (different start
+  atom, different Kekule structure, salt forms) must map to nearby representations - a polymer-specific
+  augmentation, more meaningful than random edge deletion;
+- composition-to-sequence prediction: given the monomer pair, predict `poly_type`.
 
-先前我写「99.6 万条在 CPU 上约 10 小时/epoch」，实际跑完 14,884 条 × 4 epoch 只用了 **93 秒**，折合约 1.56 ms/样本/epoch。据此线性外推，全量 995,799 条跑 4 epoch 约 **1.7 小时**——完全在 CPU 可承受范围内，**不需要 GPU**。之前的估算错了 35 倍，原因是把「性质回归（含 recycling 多轮）」的单步成本直接套到了「掩码预测（单轮）」上，而后者只跑一次前向。
+Cost, measured: 14,884 rows x 4 epochs took **93 s**, i.e. ~1.56 ms/sample/epoch. Linear extrapolation
+puts the full 995,799 rows at ~1.7 h for 4 epochs on CPU. **No GPU required.** An earlier estimate was
+wrong by a factor of 35 because it applied the cost of a multi-round property regression to a
+single-forward masked prediction.
 
-**阶段二：多任务监督微调**
+**Stage 2: multi-task supervised fine-tuning** on all PolyBench property tables (Tg 7,367 + EA 5,855 +
+copolymer EA/IP 42,966) with a masked loss.
 
-用 PolyBench 全部性质表（Tg 7,367 + EA 5,855 + 共聚物 EA/IP 42,966）联合训练，掩码损失。
-
-**阶段三：少样本适配**
-
-新性质（如某实验室自测的 50 条模量）只训头不训骨干，验证迁移能力。
-
----
-
-## 6. 路线图与优先级
-
-**P0（不做则系统不成立）**
-1. 补聚合度数据：找带 Mw 的 Tg 数据集（POINT2、文献附表），让 Fox–Flory 真正可用
-2. 分区 conformal，把 95% 覆盖率从 92.5% 拉回 95%
-3. 共聚物链级条件接入（`poly_type + fracA/fracB` 已有 42,966 条，现成）
-
-**P1（决定上限）**
-4. 端口一致性对比预训练（先用 5 万条子集验证增益）
-5. OOD 检测，给出「这个预测不可信」的预警
-6. 3D 构象分支，为密度/折射率铺路
-
-**P2（锦上添花）**
-7. 主动学习：用不确定性挑下一批该测哪个单体
-8. 反向设计：给定目标 Tg 采结构（需要生成模型，风险高）
+**Stage 3: few-shot adaptation.** New properties (say 50 modulus measurements from one lab) train only
+the heads, to test transfer.
 
 ---
 
-## 7. 明确不做的事
+## 6. Roadmap and priorities
 
-- **不追求复现 AlphaFold2 的架构**。AF2 的三大信息源（MSA、单一 native 结构、残基层级分辨率）在聚合物上两个半失效。继续堆 recycling 已被自己的消融实验否定。
-- **不在 7,367 条数据上换大模型**。参数量不是瓶颈，数据的信息量才是。
-- **不报告随机划分的 MAE**。那是自欺欺人。
-- **不做「预测单一 3D 结构」**。无定形聚合物没有唯一结构，只能预测分布。
+**P0 (without these the system does not stand)**
+
+1. Acquire degree-of-polymerisation data so Fox-Flory becomes usable.
+2. Fix the calibration story on a randomised split; report coverage with width.
+3. Wire the copolymer chain-level condition into the main system (42,966 rows already available).
+
+**P1 (decides the ceiling)**
+
+4. Port-consistency contrastive pretraining (validate on a 50k subset first).
+5. OOD detection with an explicit "this prediction is unreliable" warning.
+6. 3D conformation branch, as the prerequisite for density and refractive index.
+
+**P2 (nice to have)**
+
+7. Active learning: use uncertainty to choose the next monomer to measure.
+8. Inverse design: sample structures for a target Tg (requires a generative model, high risk).
 
 ---
 
-## 8. 当前系统实测档案（v0.3）
+## 7. Explicitly out of scope
+
+- **Reproducing AlphaFold2's architecture.** Two and a half of AF2's three information sources (MSA,
+  a single native structure, residue-level resolution) do not exist for polymers. Adding more recycling
+  has been refuted by our own ablation.
+- **A bigger model on 7,367 rows.** Parameters are not the bottleneck; information is.
+- **Reporting random-split MAE.** That is self-deception.
+- **Predicting a single 3D structure.** Amorphous polymers have no unique structure, only a distribution.
+
+---
+
+## 8. Measured profile (v0.3)
 
 ```
-数据：PolyBench26 Tg，7,367 条实验值，134.15–768.15 K
-清洗：全部可解析，0 条丢弃，0 条重复（上游已去重）
-划分：Murcko 骨架分组，3,110 个骨架，最大组 1,005 条
-      train 5,894 / val 737 / test 736，测试骨架与训练零重叠
-模型：端口闭环 GNN，3 层，hidden 64，recycle 2，条件 4 维（含掩码位）
-参数：156,930
-训练：60 epoch，CPU 368.5 秒
-结果：val MAE 30.68 K
-      test MAE 34.80 K / RMSE 50.33 K / R² 0.6931
-      中位数基线 115.99 K → 相对改进 70.0%
-      区间覆盖 68%→61.0%，95%→92.5%
-      分区：250–400K 27.3 / 400–550K 31.0 / 550–1000K 48.2
-产物：checkpoints/model_real.pt、calibration_real.json、reports/real_metrics.json
+data      PolyBench26 Tg, 7,367 experimental values, 134.15-768.15 K
+cleaning  all parsable, 0 dropped, 0 duplicates (deduplicated upstream)
+split     Murcko scaffolds, 3,110 groups, largest 1,005 rows
+          train 5,894 / val 737 / test 736, zero scaffold overlap
+          NOTE: deterministic ordering, see 14.1
+model     port-closed GNN, 3 layers, hidden 64, recycle 2, condition 4-d (with mask bit)
+params    156,930
+training  60 epochs, 368.5 s on CPU
+results   val MAE 30.68 K
+          test MAE 34.80 K / RMSE 50.33 K / R-squared 0.6931
+          median baseline 115.99 K -> relative improvement 70.0%  [corrected: see 14.2]
+          coverage 68% -> 61.0%, 95% -> 92.5%
+          per region: 250-400 K 27.3 / 400-550 K 31.0 / 550-1000 K 48.2
+artifacts checkpoints/model_real.pt, calibration_real.json, reports/real_metrics.json
 ```
 
-**这组数字的诚实边界**：34.8 K 是骨架外推数字，比文献里随机划分的 25–30 K 差，这是正常的、也是应该的。谁要是拿随机划分的 25 K 来跟这个比，那是拿不同的考题比分数。
+**Honest boundary**: 34.8 K is a scaffold-extrapolation number and is worse than the 25-30 K reported
+under random splits. That is expected and correct. Comparing the two is comparing different exams.
 
 ---
 
-## 9. 化学常识核验：模型真的懂高分子吗
+## 9. Chemistry sanity check: does the model actually know polymers?
 
-测试集 MAE 只说明「平均而言还行」，不说明「它认识聚苯乙烯」。所以拿十个教科书级聚合物做人工核验（这些结构大多不在训练集骨架里）：
+A test MAE only says "on average acceptable"; it does not say "it knows polystyrene". Nine textbook
+polymers (v0.3 weights):
 
-| 聚合物 | 预测 °C | 文献 °C | 误差 K |
+| Polymer | Predicted C | Literature C | Error K |
 |---|---|---|---|
-| 聚乙烯 PE | −70.0 | −130 | 60.2 |
-| 聚丙烯 PP | −18.4 | −10 | −8.2 |
-| 聚苯乙烯 PS | 86.6 | 100 | −13.3 |
-| 聚氯乙烯 PVC | 70.3 | 80 | −9.6 |
-| 聚甲基丙烯酸甲酯 PMMA | 74.5 | 105 | −30.4 |
-| 聚对苯二甲酸乙二醇酯 PET | 81.0 | 78 | +3.1 |
-| 双酚 A 聚碳酸酯 PC | 137.6 | 150 | −12.3 |
-| 尼龙 66 | 81.2 | 50 | +31.4 |
-| 聚醚醚酮 PEEK | 130.5 | 143 | −12.3 |
+| PE | -70.0 | -130 | 60.2 |
+| PP | -18.4 | -10 | -8.2 |
+| PS | 86.6 | 100 | -13.3 |
+| PVC | 70.3 | 80 | -9.6 |
+| PMMA | 74.5 | 105 | -30.4 |
+| PET | 81.0 | 78 | +3.1 |
+| bisphenol-A PC | 137.6 | 150 | -12.3 |
+| nylon-66 | 81.2 | 50 | +31.4 |
+| PEEK | 130.5 | 143 | -12.3 |
 
-**中位误差 12.3 K，9 个里 8 个在 32 K 以内。**
+**Median error 12.3 K; 8 of 9 within 32 K.**
 
-三个值得说的读法：
+Three readings:
 
-1. **排序学对了**。PE(−70) < PP(−18) < PVC(70) < PS(87) < PET(81) < PC(138) < PEEK(131)。侧基从无到有、从脂肪到芳香、从柔性到刚性，Tg 单调上升——这条化学直觉模型自己长出来了，没人教它。
-2. **PE 错得最多，而且情有可原**。PE 是半结晶聚合物，Tg 本身在文献里就有 −130 到 −80 的巨大分歧（晶区约束、测量方法差异）。它的 Tg 不是「一个数」，模型给 203 K 属于往高估，但拿它当反例不公道。
-3. **PMMA 低估 30 K**，尼龙 66 高估 31 K。共同点是强极性侧基（酯基、酰胺基）——氢键和偶极相互作用，2D 拓扑图看不出来，这正是 P1 阶段要上 3D 构象的直接证据。
+1. **The ordering is right.** PE < PP < PVC < PS < PET < PC < PEEK. Side chains go from none to present,
+   aliphatic to aromatic, flexible to rigid, and Tg rises monotonically. Nobody taught it that.
+2. **PE is the worst and deserves context.** PE is semi-crystalline and its Tg is disputed in the
+   literature from -130 to -80 C. Its Tg is not "a number"; the model's 203 K is an overestimate, but
+   using it as a counter-example is unfair.
+3. **PMMA is 30 K low and nylon-66 is 31 K high.** Both have strongly polar side groups (ester, amide):
+   hydrogen bonding and dipoles are invisible to a 2D topological graph. That is the direct argument for
+   the 3D branch in P1.
 
-**这才是 v0.3 相比 v0.2 的本质变化**：v0.1/v0.2 的模型对聚苯乙烯会给出任何数字，而且那个数字毫无意义；现在它给 86.6 °C，你真敢拿去和实验值比。
+**This is the real change from v0.1/v0.2**: the old models would output any number for polystyrene and
+the number was meaningless. Now it outputs 86.6 C and you could genuinely compare it with experiment.
 
 ---
 
-## 10. 共聚物：链级条件是整个项目里效应最大的模块
+## 10. Copolymers: composition is the first factor, sequence type the second
 
-之前一直没用的 `polybench_chemprop.csv`（42,966 条）终于接进来了。它有一个天然实验设计：**同一对单体，分别做成交替、无规、嵌段三种序列，EA 相差 0.45 eV**（1.88 → 2.33）。
+`polybench_chemprop.csv` (42,966 rows) has a natural experimental design: for one monomer pair, made
+alternating, random and block, the electron affinity can differ by several tenths of an eV.
 
-这正好能验证设计文档第 3 节的核心主张：**序列结构本身是信息，不能丢**。
+**Correction to the original claim.** The v0.3 text titled this section "chain-level condition is the
+largest module". That conclusion came from comparing `with_chain` against `no_chain`, where `no_chain`
+removes **both** `fracA/fracB` (composition) and the `poly_type` one-hot. Because the symmetric pair
+representation `[zA, zB, |zA - zB|, zA*zB]` cannot distinguish "A is 80%" from "B is 80%", that ablation
+measures composition + sequence together.
 
-做法（`polyfold/copo.py`，CopoNet）：
+A variance decomposition of the DFT table (no training; `scripts/seq_variance.py`, results in
+`docs/sequence_effect_variance.md`) separates them:
+
+| Quantity | EA | IP |
+|---|---|---|
+| variance explained by monomer pair | 98.2% | 97.2% |
+| variance explained by sequence type (1:1, three types) | 1.8% | 2.8% |
+| variance explained by composition (block, 0.25-0.75) | 7.9% | 10.5% |
+| MAE removed by knowing composition | 0.0873 eV | 0.0867 eV |
+| MAE removed by knowing sequence type | 0.0228 eV | 0.0216 eV |
+| ratio | **3.8 : 1** | **4.0 : 1** |
+
+So roughly **four fifths of the +233% degradation is composition and one fifth is sequence type**.
+The corrected statement is: **composition ratio is the first factor; sequence architecture is the second,
+at about a quarter of its size.** That is a weaker but much more defensible claim, and it also explains
+why `with_chain` is not dramatically better than a composition-only model.
+
+Design (still valid):
 
 ```
-单体 A 图 ──┐
-            ├─ 各自编码 → [zA, zB, |zA−zB|, zA⊙zB] ──┐
-单体 B 图 ──┘                                        ├─ MLP → EA / IP
-             链级条件 [fracA, fracB, onehot(交替/无规/嵌段)] ──┘
+monomer A graph --\
+                   each encoded -> [zA, zB, |zA-zB|, zA*zB] --\
+monomer B graph --/                                            MLP -> EA / IP
+            chain condition [fracA, fracB, onehot(alt/random/block)] --/
 ```
 
-按单体对分组划分（同一对的三种序列必须待在同一边，否则就是泄漏），抽 15,000 条：train 12,001 / val 1,499 / test 1,500。25 轮，CPU 251 秒。
+Split by monomer pair (all three sequences of a pair must land on the same side), full 42,966 rows:
+train 34,377 / val 4,298 / test 4,291, 25 epochs, 1,525 s on CPU.
 
-| 配置 | EA MAE | IP MAE | 相对退化 |
-|---|---|---|---|
-| **带链级条件** | **0.0804 eV** | **0.0546 eV** | — |
-| 去掉链级条件 | 0.1495 eV | 0.1394 eV | **+86% / +155%** |
-
-**把数据从 1.5 万扩到全量 42,966 条（train 34,377 / test 4,291）后，结论不但没有减弱，反而更强：**
-
-| 数据量 | 模型 | EA MAE | IP MAE | 去掉链级的退化 |
+| Data | Model | EA MAE | IP MAE | `no_chain` degradation |
 |---|---|---|---|---|
-| 15,000 | 15.7 万参数 | 0.0804 eV | 0.0546 eV | +86% / +155% |
-| **42,966（全量）** | 同上 | **0.0429 eV** | **0.0303 eV** | **+233% / +350%** |
+| 15,000 | 157k params | 0.0804 eV | 0.0546 eV | +86% / +155% |
+| **42,966 (full)** | same | **0.0429 eV** | **0.0303 eV** | **+233% / +350%** |
 
-0.0429 eV ≈ 4.1 kJ/mol，已经接近这类 DFT 标签自身的数值精度。而「有链级 vs 无链级」的差距从 0.07 eV 拉大到 0.10 eV——**数据越多，模型越依赖链级信息，而不是越能靠单体图蒙对**。这正好反驳了「链级条件只是补丁」的可能质疑。
+`chain_mode` in `copo.py` now supports `both` / `comp` / `type` / `none`, so the two factors can be
+ablated separately rather than inferred.
 
-**这是整个项目里效应最大的一个模块**，对比一下之前消融的那些：
+Two further readings that survive the correction:
 
-| 模块 | 去掉后的影响 |
-|---|---|
-| recycling（AF2 招牌） | +0.1%（等于没用） |
-| 端口闭环（周期性） | +5.2% |
-| 方差头 | +4.6% |
-| **链级条件（组成 + 序列）** | **+86% / +155%** |
-
-三个读法：
-
-1. **0.0804 eV ≈ 7.8 kJ/mol**，而三种序列的真实差异是 0.45 eV。模型抓住了约 18% 的序列效应——不是完美，但方向明确。
-2. **无链级版本也不是完全不会**（0.15 eV），因为它仍能从单体图认出是哪一对单体，学到的相当于「这一对的平均值」。**0.08 与 0.15 之间的差值，就是序列信息本身的定价。**
-3. 按序列拆开：交替 0.104、无规 0.070、嵌段 0.082。**交替最难**——交替结构最规整，反而最不像「两种单体简单混合」的直觉，模型需要真正学到周期性排列。
-
-**这一节推翻了我自己第 7 节的判断**。我之前写「共聚物序列的对齐矩阵是整个系统里唯一值得投入的架构级创新」，现在看：**连最简单的四路拼接（zA、zB、差、积）都已经能拿到 86% 的增益**，上更复杂的相互作用矩阵未必划算。先把这条基线吃干净，再谈加结构。
+1. **The model is near the ceiling of what composition alone provides.** EA test MAE is 0.0429 eV while
+   an oracle that knows the exact pair and exact composition but is blind to sequence reaches 0.0387 eV.
+   The sequence channel is therefore contributing at most a few thousandths of an eV on EA - it has not
+   been learned. On IP the model reaches 0.0303 eV, below the 0.0376 eV composition-only oracle, so the
+   channel is partly working there. Same architecture, same training; a concrete, checkable asymmetry.
+2. **The alternating case is the hardest** (EA 0.0525 vs random 0.0404 and block 0.0422), which is
+   chemically sensible: a regular alternation is the least like "two monomers simply mixed".
 
 ---
 
-## 11. 关于「补聚合度数据」的检索结论：公开数据集没有
+## 11. Search conclusion on "acquire degree-of-polymerisation data": public datasets do not have it
 
-P0 第一条本来是「找带 Mw 的 Tg 数据，让 Fox–Flory 可用」。查完之后可以给出明确结论：**找不到，而且不是我没找对地方**。
+The first P0 item was "find Tg data with Mw so Fox-Flory becomes usable". After searching, the
+conclusion is: **it does not exist in what this project can legally access.**
 
-- PolyInfo（NIMS）：约 2 万条结构-性质对，是这个领域最大的库，但公开接口不给 Mw，本体需订阅
-- PolyMetriX curated Tg：就是本项目在用的这批，只有 `smiles, Tg_K`
-- PolyBench26：同上
-- 各篇 Tg 论文的公开数据集（1,321 条、1,437 条、1,200 条等）：全部只有结构和 Tg
-- MD 模拟数据集：有聚合度（通常设 n=150），但那是模拟值而非实验值，且只有几十种聚合物
+- PolyInfo (NIMS): about 20k structure-property pairs, the largest resource in the field, but the public
+  interface does not expose Mw and the full database requires a subscription.
+- PolyMetriX curated Tg: exactly the table used here, only `smiles, Tg_K`.
+- PolyBench26: same.
+- Public datasets from individual Tg papers (1,321 / 1,437 / 1,200 rows): structure and Tg only.
+- MD simulation sets: they do carry n (typically 150), but the values are simulated, not experimental,
+  and cover only a few dozen polymers.
 
-**根本原因**：文献报道 Tg 时普遍只报一个数，不报分子量。因为高分子量区 Tg 已经进入平台，作者认为没必要标。这导致整个公开数据生态里「Tg–分子量」成对数据几乎不存在。
+**Root cause**: papers report a single Tg and rarely a molecular weight, because at high Mw the Tg has
+plateaued and authors see no reason to state it. The public ecosystem therefore contains almost no
+paired (Tg, Mw) data.
 
-**所以 Fox–Flory 这条路只能靠自己做**，三个可选方案：
+**[corrected]** The original wording was a universal negative ("searched PolyInfo, PolyMetriX,
+PolyBench26 and several paper datasets: none has Mn"). That over-claims: the check covered four sources
+this project could access, not the field. The accurate statement is the one above.
 
-1. **文献手工提取寡聚物系列**：找聚苯乙烯、PEG、PLA 等有系统 Mw 梯度的经典论文，每个系列 5–10 个点，凑 20 个系列约 150 条。工作量 1–2 天，但这是唯一能拿到真实验 Fox–Flory 曲线的办法。
-2. **MD 模拟补**：自己跑或找公开的聚合度扫描数据，得到 `Tg(n)` 曲线，作为物理约束的软标签（不是硬标签）。
-3. **放弃 Fox–Flory，改用「平台假设」**：直接假设所有样本都是高分子量平台值，把 n 从模型里彻底删掉。v0.3 事实上就是这么做的（掩码位全零）。
+Three options:
 
-**当前选择是方案 3**，因为它诚实地反映了数据的信息量。方案 1 是下一步最值得投入的离线工作，但它属于「找数据」而不是「改模型」，不阻塞任何代码。
+1. **Manual extraction of oligomer series** from classic papers with systematic Mw ladders (PS, PEG,
+   PLA ...), 5-10 points per series, ~20 series = ~150 rows. One to two days of work, and the only way
+   to obtain real Fox-Flory curves.
+2. **MD simulation** of `Tg(n)` curves as soft labels (not hard labels).
+3. **Drop Fox-Flory and assume the plateau**, removing n from the model entirely. This is what v0.3
+   effectively does (mask bit always zero).
+
+**Current choice: option 3**, because it honestly reflects the available information. Option 1 is the
+most valuable offline work, but it is "find data", not "change the model", and it blocks no code.
 
 ---
 
-## 12. 自监督预训练：99.6 万条语料第一次证明有用
+## 12. Self-supervised pretraining: did the 995,799-row corpus help?
 
-之前一直没回答的问题：PI1M 那 99.6 万条无标签 SMILES，到底是资产还是摆设？
+Setup: masked atom prediction (15% of atoms hidden, element inferred from neighbours), 14,884 rows,
+4 epochs, 93 s. Masked-position element accuracy rose from 87.1% to **92.1%**, loss 0.2349.
 
-**实验设置**：掩码原子预测（随机遮 15% 原子，从邻居推断元素），抽 14,884 条、训 4 轮、93 秒。掩码位置元素预测准确率从 87.1% 升到 **92.1%**，loss 0.2349。
+Then the encoder initialises the Tg model, everything else identical (60 epochs, same split):
 
-然后把这个编码器搬到 Tg 任务上做初始化，其余训练配置与基线完全一致（60 轮、同划分）：
+| Configuration | Test MAE | RMSE | R-squared | high-Tg (550-1000 K) | 68% cov | 95% cov |
+|---|---|---|---|---|---|---|
+| baseline (v0.3) | 34.80 K | 50.33 K | 0.6931 | 48.21 K | 61.0% | 92.5% |
+| + pretrained init (1.5% corpus) | 32.82 K | 48.28 K | 0.7177 | 43.47 K | 59.0% | - |
+| + Fox-Flory prior | 34.14 K | 49.25 K | 0.7061 | 46.25 K | 64.0% | - |
+| **both (v0.4, best)** | **32.72 K** | **47.66 K** | **0.7249** | **41.44 K** | 63.2% | **92.0%** |
+| both + 10% corpus (v0.5) | 33.10 K | 48.04 K | 0.7204 | 43.53 K | **57.2%** | **87.6%** |
 
-| 配置 | 测试 MAE | RMSE | R² | 高温区 (550–1000K) | 68% 覆盖 |
+Relative to baseline: MAE -6.0%, high-Tg region -14.1%, R-squared 0.693 -> 0.725.
+
+**[corrected]** The v0.5 row was originally omitted from the headline table. It matters: 95% coverage
+falls to **87.6%**, the worst of any configuration, and 68% coverage to 57.2%. Conclusion 4 should
+therefore read: **scaling the pretraining corpus 6.7x did not improve accuracy and degraded interval
+quality.** That is a stronger, not a weaker, negative result.
+
+Effect of corpus size on the pretraining objective itself:
+
+| Corpus rows | Epochs | Masked accuracy | Time |
+|---|---|---|---|
+| 14,884 (1.5%) | 4 | 92.1% | 93 s |
+| **100,000 (10%)** | 6 | **93.7%** | 1,056 s |
+
+Accuracy rose 1.6 points while downstream MAE moved 32.82 -> 33.10 K and 68% coverage fell 63.2 -> 57.2.
+A single-seed 0.28 K difference is noise, but the direction is at best flat.
+
+Three conclusions:
+
+1. **Corpus size is not the current bottleneck.** 15k rows already saturate a 157k-parameter encoder.
+2. **Pretraining metrics cannot be used for model selection.** Masked accuracy measures "guess the
+   element" and is not monotone in "predict Tg". Tune on downstream, never on pretraining loss.
+3. **The bottleneck is encoder capacity or task design**, not data volume.
+
+This also corrects an earlier optimistic inference: the 5.7% gain came from **pretrained
+initialisation**, not from **corpus scale**. The two were conflated.
+
+---
+
+## 13. Fox-Flory prior: can the n dependence be taught?
+
+Public data has no molecular weight (section 11), so invert the problem: the Fox-Flory constants are
+published, so generate "same chain, different length" curves as a soft constraint.
+
+Literature parameters (RSC Polym. Chem. 2026 review, Fig. 7 fits):
+
+| Polymer | Tg_inf | K (K*g/mol) | repeat-unit M0 | check: Tg(n=100) |
+|---|---|---|---|---|
+| PS | 375.15 K (102 C) | 72,790 | 104.15 | 368.2 K |
+| PMMA | 397.15 K (124 C) | 117,942 | 100.12 | 385.4 K |
+| PtBA | 292.15 K (19 C) | 50,422 | 142.20 | 288.6 K |
+| PVAc (low confidence) | 303.15 K | 3.7e5 | 86.09 | 260.2 K |
+| PLLA (low confidence) | 331.15 K | 5.6e5 | 72.06 | 253.4 K |
+
+(M0 is the repeat-unit mass, not the monomer mass. Saturating the two `*` ports with H and then removing
+those two H is required, otherwise polyethylene reads 30.07 instead of 28.05 g/mol.)
+
+**The key distinction**: the v0.1 synthetic set was "invent a formula, let the model invert it"; this is
+"a published physical law with literature constants", used only as an auxiliary regulariser while real
+labels dominate.
+
+Result: weight 0.3, 60 epochs, 527 s.
+
+| Configuration | Test MAE | R-squared | high-Tg | 68% coverage |
+|---|---|---|---|---|
+| baseline | 34.80 K | 0.6931 | 48.21 K | 61.0% |
+| **+ Fox-Flory prior** | **34.14 K** | 0.7061 | 46.25 K | 64.0% |
+| change | -1.9% | +0.013 | -4.1% | +3.0 pt |
+
+A small gain in the right direction, and calibration improved as a side effect: the physical constraint
+pulls extreme predictions back.
+
+Can the whole curve be recovered? Sweep 11 degrees of polymerisation per polymer, then refit
+`Tg = Tg_inf - K/Mn`:
+
+| Polymer | Tg_inf predicted | Tg_inf literature | K predicted | K literature | R-squared |
 |---|---|---|---|---|---|
-| 基线（v0.3） | 34.80 K | 50.33 K | 0.6931 | 48.21 K | 61.0% |
-| + 预训练初始化（1.5% 语料） | 32.82 K | 48.28 K | 0.7177 | 43.47 K | 59.0% |
-| + Fox–Flory 物理正则 | 34.14 K | 49.25 K | 0.7061 | 46.25 K | 64.0% |
-| **两者叠加（v0.4，当前最佳）** | **32.72 K** | **47.66 K** | **0.7249** | **41.44 K** | 63.2% |
-| 两者叠加 + 10% 语料预训练（v0.5） | 33.10 K | 48.04 K | 0.7204 | 43.53 K | **57.2%** |
-
-相对基线：**MAE −6.0%，高温区 −14.1%（48.21 → 41.44 K）**，R² 从 0.693 升到 0.725。
-
-**语料规模的影响（预训练阶段本身）**：
-
-| 语料条数 | 轮数 | 掩码原子准确率 | 耗时 |
-|---|---|---|---|
-| 14,884（1.5%） | 4 | 92.1% | 93 s |
-| **100,000（10%）** | 6 | **93.7%** | 1,056 s |
-
-准确率从 92.1% 涨到 93.7%，说明**预训练任务本身的指标还在涨**；按 1.56 ms/样本/epoch 折算，全量 99.6 万条跑 6 轮约 2.5 小时。
-
-**但下游没有跟着涨，这是这一段最重要的发现：**
-
-| 预训练语料 | 掩码准确率 | 下游测试 MAE | 68% 覆盖 |
-|---|---|---|---|
-| 14,884（1.5%） | 92.1% | **32.82 K** | 59.0% |
-| 100,000（10%） | **93.7%** | 33.10 K | **57.2%** |
-
-**预训练指标 +1.6 个百分点，下游反而慢了 0.28 K，区间覆盖还从 63.2% 掉到 57.2%。**
-
-（单种子实验，0.28 K 应视为噪声量级，不能说「变差」，但至少**没有变好**。）
-
-结论有三条：
-
-1. **语料规模不是当前瓶颈。** 1.5 万条已经把 15.7 万参数编码器的容量喂饱了。继续堆语料，边际收益为零。
-2. **预训练任务的指标不能用来选模型。** 掩码准确率 92.1 → 93.7 看着很漂亮，但它衡量的是「猜元素」，与「预测 Tg」之间没有单调关系。以后调预训练超参，必须看下游，不能看预训练 loss。
-3. **真正的瓶颈在编码器容量或任务设计。** 想让那 99.6 万条发挥价值，该做的是加宽/加深编码器（例如 hidden 128、6 层），或者换更有信息量的预训练目标（键掩码、对比学习），而不是继续加数据。
-
-这一条也修正了我上一节的乐观推断——「只用了 1.5% 就拿到 5.7%，所以还有很大空间」是错的，那 5.7% 是**预训练初始化**带来的，不是**语料规模**带来的。两者被我混为一谈了。
-
-这是整个项目里**第一个让最难关卡（骨架外推）变好的模块**。前面试过的 recycling（+0.1%）、周期闭环（5.2%）、方差头（4.6%）都是在同一个量级上打转，或者根本无效。
-
----
-
-## 13. Fox–Flory 物理先验：能不能把 n 依赖教进去
-
-既然公开数据没有分子量（§11），换个思路：**Fox–Flory 的常数是有文献值的**，可以用它生成「同一结构、不同聚合度」的曲线当软约束。
-
-用的文献参数（RSC Polym. Chem. 2026 综述 Fig.7 拟合值）：
-
-| 聚合物 | Tg∞ | K (K·g/mol) | 重复单元 M0 | 校验：Tg(n=100) |
-|---|---|---|---|---|
-| 聚苯乙烯 PS | 375.15 K (102 °C) | 72,790 | 104.15 | 368.2 K |
-| 聚甲基丙烯酸甲酯 PMMA | 397.15 K (124 °C) | 117,942 | 100.12 | 385.4 K |
-| 聚丙烯酸叔丁酯 PtBA | 292.15 K (19 °C) | 50,422 | 142.20 | 288.6 K |
-| 聚乙酸乙烯酯 PVAc（低置信） | 303.15 K | 3.7×10⁵ | 86.09 | 260.2 K |
-| 聚乳酸 PLLA（低置信） | 331.15 K | 5.6×10⁵ | 72.06 | 253.4 K |
-
-（M0 是重复单元质量，不是单体质量。把两个 `*` 端口换成 H 之后必须再扣掉这两个 H，否则聚乙烯会从 28.05 g/mol 变成 30.07。）
-
-**关键区别**：v0.1 那套合成数据是「随便编一个公式，让模型逆推公式」；这里是「已发表的物理定律 + 文献参数」，只作为辅助正则，真实标签仍然占主导。两者不能混为一谈。
-
-**结果**：权重 0.3，60 轮，527 秒。
-
-| 配置 | 测试 MAE | R² | 高温区 | 68% 覆盖 |
-|---|---|---|---|---|
-| 基线 | 34.80 K | 0.6931 | 48.21 K | 61.0% |
-| **+ Fox–Flory 物理正则** | **34.14 K** | 0.7061 | 46.25 K | 64.0% |
-| 变化 | −1.9% | +0.013 | −4.1% | +3.0 pt |
-
-增益不大但方向对，而且**顺带改善了校准**（68% 覆盖从 61.0% 回到 64.0%）——物理约束把极端预测拉回来了。
-
-**更值得注意的是 Fox–Flory 曲线能不能被完整恢复**。对五个聚合物各扫 11 个聚合度，再用 `Tg = Tg∞ − K/Mn` 反拟合：
-
-| 聚合物 | Tg∞ 预测 | Tg∞ 文献 | K 预测 | K 文献 | R² |
-|---|---|---|---|---|---|
-| 聚苯乙烯 | 373.3 | 375.1 | 72,433 | 72,790 | 0.998 |
+| PS | 373.3 | 375.1 | 72,433 | 72,790 | 0.998 |
 | PMMA | 397.7 | 397.1 | 119,059 | 117,942 | 0.999 |
 | PtBA | 292.2 | 292.1 | 50,559 | 50,422 | 0.985 |
 | PVAc | 303.5 | 303.1 | 370,651 | 370,000 | 1.000 |
 | PLLA | 331.8 | 331.1 | 560,368 | 560,000 | 1.000 |
 
-K 的误差全部在 1% 以内，R² 全部 >0.98。
+K errors are all within 1%, R-squared all above 0.98.
 
-**但这个数字不能吹**。这五个聚合物就是训练时喂进去的曲线，所以这本质上是**记忆检验，不是泛化检验**。它证明的是：
+**This number must not be oversold.** Those five polymers are the curves fed in during training, so this
+is a **memory check, not a generalisation check**. It proves the architecture *can* express Fox-Flory,
+not that it can predict K for an unseen polymer. That experiment is impossible without real K values,
+which returns to the dead end of section 11.
 
-- 这个架构**有能力**表达 Fox–Flory 关系（不是「学不会 n 依赖」的结构性缺陷）
-- 只要给出 K，模型就能输出正确的曲线形状
+**Honest positioning**: the physical prior is an *expressiveness patch*, not a *source of knowledge*.
 
-它**没有**证明的是：给一个训练时没见过的聚合物，模型能不能预测出它的 K。这个实验做不了——因为那需要该聚合物的真实 K，而这又回到了「公开数据没有」的死循环。
+### 13.1 In-distribution check on real polymers
 
-**诚实的定位**：物理先验在这里是一个「表达能力补丁」，不是「知识来源」。想让它变成后者，必须先有 §11 方案 1 那 150 条真实寡聚物数据。
+The v0.4 combined model on three textbook polymers:
 
-### 13.1 但它在真实聚合物上确实管用了
-
-v0.4 组合模型（预训练 + 物理正则）对三个教科书聚合物的表现：
-
-| 输入 | 预测 | 参考值 | 误差 |
+| Input | Prediction | Reference | Error |
 |---|---|---|---|
-| 聚苯乙烯（n 未知） | **376.5 K = 103.3 °C** | ~100 °C | +3 K |
-| 聚苯乙烯 n=30 | **355.7 K = 82.6 °C** | Fox–Flory 算得 351.9 K | +3.8 K |
-| 双酚 A 聚碳酸酯（n 未知） | **422.0 K = 148.8 °C** | ~150 °C | −1 K |
+| PS (n unknown) | **376.5 K = 103.3 C** | ~100 C | +3 K |
+| PS n=30 | **355.7 K = 82.6 C** | Fox-Flory gives 351.9 K | +3.8 K |
+| bisphenol-A PC (n unknown) | **422.0 K = 148.8 C** | ~150 C | -1 K |
 
-对比 v0.3 的聚苯乙烯 86.6 °C（低 13 K），v0.4 是 103.3 °C（高 3 K）。**误差从 13 K 降到 3 K。**
+**[corrected] This is not a generalisation result.** The exact polystyrene SMILES is not in the dataset,
+but all **703** rows sharing its scaffold are in the training set (median 347 K, range 181-603 K), so
+376.5 K is interpolation inside a well-populated group. Worse, PS's 11 Fox-Flory points are used as
+supervision at every batch: 60 epochs x ~5,520 batches x 32 physics samples is ~176,000 physics updates
+over 55 distinct rows, i.e. each row seen ~3,200 times. The 375 K endpoint was directly supervised.
 
-更关键的是第二行：给 n=30 时它自己把 Tg 降到 82.6 °C，方向和幅度都对。**模型在没有任何真实寡聚物标签的情况下，靠物理正则学会了「短链 Tg 更低」这一条**。这就是 §11 方案 1 之外的一条替代路径——虽然它只能覆盖那 5 个有文献 K 值的化学体系。
+So this table demonstrates that the prior is wired correctly, not that the model generalises to unseen
+polymers. The design document said so in the original text; the README did not. The README is now fixed.
+
+---
+
+## 14. Known methodological debt (external review, 2026-12-05)
+
+The review's summary: documentation quality above code quality, experimental-design awareness above
+statistical discipline. The concrete items and their status:
+
+### 14.1 The scaffold split is deterministic, not random
+
+`scaffold_split` sorted groups by descending size with a stable sort, so ties followed first-appearance
+order. The result was a fully deterministic partition in which the two largest groups (`acyclic`, 1,005
+rows, and `c1ccccc1`, 703 rows) land entirely in train, and val/test become two adjacent slices.
+
+Consequences: the test set contains no acyclic-backbone polymer at all (PE, PP, PMMA, PVAc, PLLA, PEO are
+all training-only); train and test Tg medians differ by **106.5 K** (386.1 vs 492.6); the test set has no
+row below 250 K.
+
+**Status**: `scaffold_split(order="random", seed=...)` now shuffles groups before slicing, and every CLI
+exposes `--split`. The default remains `legacy` so that the archived artifacts stay reproducible; the
+random split gives 5,894 / 768 / 705 with a test median of 458.2 K, i.e. materially less skewed.
+
+### 14.2 The 116 K median baseline measures distribution shift, not model skill
+
+Predicting the training median (386 K) on a test set whose median is 493 K yields 115.99 K, and any model
+beats it. The only fair comparison is XGBoost on the same split: **-8.3%**.
+
+That -8.3% should not be stated as a stable lead either: the v0.4 test MAE bootstrap 95% CI is
+**[30.30, 35.37]**, whose upper bound touches XGBoost's 35.68. The correct wording is "marginally better
+than XGBoost". The README now says that.
+
+### 14.3 The conformal conclusion was over-attributed
+
+See 2.5. q95 ratio 1.206 against a null interval [0.859, 1.173], p = 0.019: marginally significant,
+and explainable by the split. Downgraded from "mathematical precondition collapse" to "split
+implementation artefact", with the fix now in the code.
+
+### 14.4 The chain-level conclusion was confounded
+
+See section 10. Restated as composition-first, sequence second, ratio ~4:1.
+
+### 14.5 Repository defects fixed in this pass
+
+- `baseline.py` hard-coded the GNN MAE (32.72); it now reads `reports/real_metrics*.json` and skips the
+  comparison if absent.
+- `predict.py` defaulted to a checkpoint that `reproduce.py` never produces; now `checkpoints/model.pt`.
+- `train.py`, `ablate.py` and `reports/` were missing from the repository; now included.
+- `scaffold_split(seed=...)` ignored `seed`; now honoured in random mode.
+- `realdata.py` recomputed the Murcko key per row and carried dead code; both removed.
+- `train_real.py` saved the literal `"recycle": 2` instead of the configured value; fixed. The physics
+  term was a second optimizer step rather than a loss term; both modes are now available and labelled.
+- `ood.py` loaded the v0.3 checkpoint while the headline result was v0.4; the default is now
+  `checkpoints/model.pt` and the producing checkpoint is recorded in the report.
+- `reproduce.py` downloaded through a mirror with no checksum and shelled out with `os.system`; now
+  verifies SHA-256 and uses `subprocess.run` with an argument list.
+- `eval_calibration.py` reported only the best of three schemes; it now reports all three with both
+  coverage and width, and selects none.
+
+---
+
+## 15. What this project is not
+
+It is not a new architecture and not a state-of-the-art model. It is a reproducible Tg baseline plus five
+negative results, and the negative results are the contribution. Every number in this document can be
+regenerated by the scripts in `scripts/` and `polyfold/`; where that is not true, it is stated.
